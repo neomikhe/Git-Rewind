@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/neomikhe/git-rewind/core/gitexec"
 	"github.com/neomikhe/git-rewind/core/timeline"
@@ -27,7 +27,7 @@ func sampleSession() Session {
 }
 
 func TestTimelineViewShowsClassifiedEvents(t *testing.T) {
-	out := newModel(sampleSession()).View()
+	out := newModel(sampleSession()).render()
 
 	for _, want := range []string{
 		"git-rewind timeline (3 events)",
@@ -52,13 +52,13 @@ func TestTimelineViewShowsClassifiedEvents(t *testing.T) {
 func TestTimelineNavigationClamps(t *testing.T) {
 	m := newModel(sampleSession())
 
-	m = update(m, tea.KeyMsg{Type: tea.KeyUp})
+	m = update(m, key("up"))
 	if m.cursor != 0 {
 		t.Fatalf("cursor after up at top = %d, want 0", m.cursor)
 	}
 
 	for i := 0; i < 5; i++ {
-		m = update(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = update(m, key("down"))
 	}
 	if want := len(m.session.Events) - 1; m.cursor != want {
 		t.Fatalf("cursor after repeated down = %d, want %d", m.cursor, want)
@@ -103,7 +103,7 @@ func TestEachRiskLevelHasItsOwnColour(t *testing.T) {
 }
 
 func TestRiskLabelSurvivesWithoutColour(t *testing.T) {
-	out := newModel(sampleSession()).View()
+	out := newModel(sampleSession()).render()
 	for _, want := range []string{"[red]", "[yellow]", "[green]"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("view is missing the %q text label; colour must not be the only risk signal", want)

@@ -18,7 +18,7 @@ func TestDetailViewCarriesNoRepositoryControlSequences(t *testing.T) {
 		Subject:   "commit: subject \x1b]52;c;ZXZpbA==\x07 \u202e",
 		Operation: "commit",
 	}})
-	out := update(newModel(Session{Events: events}), key("enter")).View()
+	out := update(newModel(Session{Events: events}), key("enter")).render()
 	for _, injected := range []string{"\x1b]52", "\x07", "\u202e"} {
 		if strings.Contains(out, injected) {
 			t.Errorf("detail view carries %q from the repository:\n%q", injected, out)

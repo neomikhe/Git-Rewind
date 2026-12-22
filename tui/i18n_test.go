@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"github.com/neomikhe/git-rewind/core/i18n"
 )
@@ -20,18 +20,18 @@ func TestSpanishTimelineAndDetail(t *testing.T) {
 	m := newModel(spanishSession())
 
 	for _, want := range []string{"línea de tiempo de git-rewind", "Moviste la rama a HEAD~1", "enter: detalle", "q, esc: salir"} {
-		if !strings.Contains(m.View(), want) {
-			t.Errorf("Spanish timeline is missing %q\n---\n%s", want, m.View())
+		if !strings.Contains(m.render(), want) {
+			t.Errorf("Spanish timeline is missing %q\n---\n%s", want, m.render())
 		}
 	}
 
 	detail := update(m, key("enter"))
 	for _, want := range []string{"Evento HEAD@{0}", "Cuándo", "Quién", "Qué", "Commits que quedaron sin rama"} {
-		if !strings.Contains(detail.View(), want) {
-			t.Errorf("Spanish detail is missing %q\n---\n%s", want, detail.View())
+		if !strings.Contains(detail.render(), want) {
+			t.Errorf("Spanish detail is missing %q\n---\n%s", want, detail.render())
 		}
 	}
-	if strings.Contains(detail.View(), "Working tree") || strings.Contains(m.View(), "timeline (") {
+	if strings.Contains(detail.render(), "Working tree") || strings.Contains(m.render(), "timeline (") {
 		t.Error("English leaked into the Spanish views")
 	}
 }
@@ -40,7 +40,7 @@ func TestSpanishDetailLabelsStayAligned(t *testing.T) {
 	detail := update(newModel(spanishSession()), key("enter"))
 
 	var columns []int
-	for _, line := range strings.Split(detail.View(), "\n") {
+	for _, line := range strings.Split(detail.render(), "\n") {
 		if !strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "    ") {
 			continue
 		}
@@ -66,20 +66,20 @@ func TestSpanishRescueAndConfirm(t *testing.T) {
 	m := atRescues(t, []rescue{discardingRescue()}, true)
 	m.session.Printer = i18n.New(i18n.ES)
 
-	if !strings.Contains(m.View(), "Rescates disponibles") {
-		t.Errorf("Spanish rescue list is missing its title\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "Rescates disponibles") {
+		t.Errorf("Spanish rescue list is missing its title\n---\n%s", m.render())
 	}
-	if !strings.Contains(m.View(), "Recuperar commits descartados") {
-		t.Errorf("the recipe title should be translated\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "Recuperar commits descartados") {
+		t.Errorf("the recipe title should be translated\n---\n%s", m.render())
 	}
 
 	confirm := update(m, key("enter"))
 	for _, want := range []string{"Rescate:", "Va a ejecutar:", "f: aplicar, descartando cambios", "NO se guardan"} {
-		if !strings.Contains(confirm.View(), want) {
-			t.Errorf("Spanish confirm is missing %q\n---\n%s", want, confirm.View())
+		if !strings.Contains(confirm.render(), want) {
+			t.Errorf("Spanish confirm is missing %q\n---\n%s", want, confirm.render())
 		}
 	}
-	if !strings.Contains(confirm.View(), "git reset --hard") {
+	if !strings.Contains(confirm.render(), "git reset --hard") {
 		t.Error("the git commands themselves must never be translated")
 	}
 }
@@ -88,8 +88,8 @@ func TestSpanishHelpScreen(t *testing.T) {
 	help := update(newModel(spanishSession()), key("?"))
 
 	for _, want := range []string{"Teclas — línea de tiempo", "moverte por la línea de tiempo", "salir de git-rewind", "backup/rewind-"} {
-		if !strings.Contains(help.View(), want) {
-			t.Errorf("Spanish help is missing %q\n---\n%s", want, help.View())
+		if !strings.Contains(help.render(), want) {
+			t.Errorf("Spanish help is missing %q\n---\n%s", want, help.render())
 		}
 	}
 }
@@ -100,8 +100,8 @@ func TestSpanishDirtyTreeErrorIsTranslated(t *testing.T) {
 	m = update(m, key("enter"))
 
 	refused := update(m, key("y"))
-	if !strings.Contains(refused.View(), "pulsa f para aplicarlo") {
-		t.Errorf("the dirty-tree refusal should be translated\n---\n%s", refused.View())
+	if !strings.Contains(refused.render(), "pulsa f para aplicarlo") {
+		t.Errorf("the dirty-tree refusal should be translated\n---\n%s", refused.render())
 	}
 }
 

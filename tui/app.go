@@ -3,11 +3,13 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
+
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/neomikhe/git-rewind/core/gitexec"
 	"github.com/neomikhe/git-rewind/core/i18n"
@@ -18,6 +20,8 @@ import (
 
 // PageSize is how many reflog entries the timeline loads at a time.
 const PageSize = 500
+
+const noColour = "NO_COLOR"
 
 var (
 	titleStyle    = lipgloss.NewStyle().Bold(true)
@@ -39,8 +43,15 @@ type Session struct {
 
 // Run launches the timeline TUI and blocks until the user quits.
 func Run(s Session) error {
-	_, err := tea.NewProgram(newModel(s), tea.WithAltScreen()).Run()
+	_, err := tea.NewProgram(newModel(s), colourOptions()...).Run()
 	return err
+}
+
+func colourOptions() []tea.ProgramOption {
+	if os.Getenv(noColour) == "" {
+		return nil
+	}
+	return []tea.ProgramOption{tea.WithEnvironment(append(os.Environ(), noColour+"=1"))}
 }
 
 type screen int
@@ -82,6 +93,7 @@ type model struct {
 	cursor  int
 	choice  int
 	height  int
+
 	now     time.Time
 	rescues []rescue
 	dirty   bool
@@ -138,13 +150,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.applied = &msg.result
 			m.screen = screenResult
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	}
 	return m, nil
 }
 
-func (m model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	if key == "q" || key == "ctrl+c" {
 		return m, tea.Quit
@@ -309,8 +321,15 @@ func applyCmd(s Session, plan safety.Plan, allowDiscard bool) tea.Cmd {
 	}
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
+	view := tea.NewView(m.render())
+	view.AltScreen = true
+	return view
+}
+
+func (m model) render() string {
 	if m.help {
+
 		return m.helpView()
 	}
 	switch m.screen {

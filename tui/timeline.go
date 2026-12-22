@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"github.com/neomikhe/git-rewind/core/gitexec"
 	"github.com/neomikhe/git-rewind/core/i18n"
@@ -60,6 +60,7 @@ func (m model) renderRow(i int) string {
 		tail = selectedStyle.Render(tail)
 	}
 	return marker + head + riskCell(e.Risk) + " " + tail
+
 }
 
 func (m model) window() (start, end int) {
