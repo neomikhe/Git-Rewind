@@ -68,6 +68,7 @@ const (
 	ExplainChangePlural
 
 	RootNoHistory
+	RootNeedsTerminal
 	RootUnknownCommand
 	RootUnexpectedArgument
 	RootBadFlag

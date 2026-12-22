@@ -193,7 +193,7 @@ Linux, macOS and Windows are all supported and all tested in CI.
 
 | Command | What it does |
 |---|---|
-| `git rewind` | Interactive timeline: browse events, open a rescue, approve it. |
+| `git rewind` | Interactive timeline: browse events, open a rescue, approve it. Needs a terminal. |
 | `git rewind last` | Print the rescue for the most recent mistake. Changes nothing. |
 | `git rewind last --yes` | Apply that rescue. A backup branch is created first. |
 | `git rewind last --yes --force` | Also allow it when the rescue would discard uncommitted changes. |

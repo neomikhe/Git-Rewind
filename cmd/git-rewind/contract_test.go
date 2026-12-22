@@ -260,7 +260,27 @@ func TestACommandLineMistakePointsToTheHelp(t *testing.T) {
 	}
 }
 
+func TestTheTimelineRefusesToOpenWithoutATerminal(t *testing.T) {
+	dir := healthyRepo(t)
+	file, err := os.Create(filepath.Join(t.TempDir(), "output"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+
+	var buf bytes.Buffer
+	for name, stdout := range map[string]io.Writer{"a buffer": &buf, "a redirected file": file} {
+		if err := run(nil, dir, stdout); err == nil || !strings.Contains(err.Error(), "needs a terminal") {
+			t.Errorf("writing to %s: error = %v, want a pointer to the other commands", name, err)
+		}
+	}
+	if written, err := file.Seek(0, io.SeekEnd); err != nil || written != 0 || buf.Len() != 0 {
+		t.Errorf("stdout must stay empty, got %d and %d bytes (%v)", written, buf.Len(), err)
+	}
+}
+
 func TestExplainAndLastAgreeWhenTheReflogIsEmpty(t *testing.T) {
+
 	dir := healthyRepo(t)
 	git := hermeticGit(t, dir)
 	writeFile(t, dir, "f.txt", "second\n")

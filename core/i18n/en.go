@@ -65,6 +65,7 @@ var english = map[Key]string{
 	ExplainChangePlural:     "%d uncommitted changes",
 
 	RootNoHistory:          "git-rewind: no repository history to show yet.\n",
+	RootNeedsTerminal:      "the interactive timeline needs a terminal; in a script or a pipe use \"git rewind explain\", \"last\" or \"find\"",
 	RootUnknownCommand:     "unknown command %q (\"git rewind -h\" lists them)",
 	RootUnexpectedArgument: "unexpected argument %q (\"git rewind -h\" lists the commands and flags)",
 	RootBadFlag:            "%v (\"git rewind -h\" lists the flags)",
