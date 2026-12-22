@@ -5,30 +5,40 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestParseDanglingCommits(t *testing.T) {
-	out := []byte("" +
-		"dangling commit 1ad7e4951deafc5d36c38a5c06c02cd494f52768\n" +
+func TestParseFsckKeepsDanglingCommitsAndNoticesUnreadableObjects(t *testing.T) {
+	const first, second = "1ad7e4951deafc5d36c38a5c06c02cd494f52768", "60f4edc0b1ab5048ca9f8e967c4deaeeb4228657"
+	healthy := "" +
+		"dangling commit " + first + "\n" +
 		"dangling blob e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n" +
 		"dangling tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n" +
-		"dangling commit 60f4edc0b1ab5048ca9f8e967c4deaeeb4228657\n" +
-		"notice: HEAD points to an unborn branch\n")
+		"dangling commit --output=x\n" +
+		"dangling commit " + second + "\n" +
+		"notice: HEAD points to an unborn branch\n"
 
-	got := parseDanglingCommits(out)
-	if len(got) != 2 {
-		t.Fatalf("got %d dangling commits, want 2: %v", len(got), got)
-	}
-	for i, want := range []string{
-		"1ad7e4951deafc5d36c38a5c06c02cd494f52768",
-		"60f4edc0b1ab5048ca9f8e967c4deaeeb4228657",
+	for _, c := range []struct {
+		name, out string
+		damaged   bool
+	}{
+		{"healthy", healthy, false},
+		{"an unreadable object", healthy + "dangling unknown e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n", true},
+		{"a missing object", healthy + "missing blob e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n", true},
+		{"the empty tree git has built in", healthy + missingEmptyTree + "\n" + missingEmptyTree256 + "\n", false},
 	} {
-		if got[i] != want {
-			t.Errorf("dangling commit %d = %s, want %s", i, got[i], want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			got := parseFsck([]byte(c.out))
+			if len(got.tips) != 2 || got.tips[0] != first || got.tips[1] != second {
+				t.Errorf("tips = %v, want [%s %s]", got.tips, first, second)
+			}
+			if got.damaged != c.damaged {
+				t.Errorf("damaged = %v, want %v", got.damaged, c.damaged)
+			}
+		})
 	}
 }
 
@@ -79,10 +89,7 @@ func TestLostCommitsListsEveryDiscardedCommitNewestFirst(t *testing.T) {
 	}
 	runGit(t, dir, base.Add(5*time.Hour), "reset", "--hard", "HEAD~3")
 
-	lost, err := r.LostCommits(context.Background())
-	if err != nil {
-		t.Fatalf("LostCommits: %v", err)
-	}
+	lost := lostCommits(t, r).Commits
 	if len(lost) != len(entries) {
 		t.Fatalf("got %d lost commits, want %d: %+v", len(lost), len(entries), lost)
 	}
@@ -110,18 +117,13 @@ func TestLostCommitsLeavesOutStashesStillOnTheList(t *testing.T) {
 	}
 	r := New(dir)
 
-	lost, err := r.LostCommits(context.Background())
-	if err != nil {
-		t.Fatalf("LostCommits: %v", err)
-	}
+	lost := lostCommits(t, r).Commits
 	if len(lost) != 0 {
 		t.Fatalf("three stashes are on the list, but %d commits are reported lost: %+v", len(lost), lost)
 	}
 
 	runGit(t, dir, base.Add(5*time.Hour), "stash", "drop", "stash@{1}")
-	if lost, err = r.LostCommits(context.Background()); err != nil {
-		t.Fatalf("LostCommits: %v", err)
-	}
+	lost = lostCommits(t, r).Commits
 	if len(lost) == 0 {
 		t.Error("the dropped stash is not reported as lost")
 	}
@@ -142,31 +144,52 @@ func TestLostCommitsWorksInADamagedRepository(t *testing.T) {
 	}
 	r := New(dir)
 	ctx := context.Background()
-	blob, err := r.Run(ctx, "rev-parse", "HEAD~1:"+workFile)
-	if err != nil {
-		t.Fatalf("rev-parse: %v", err)
-	}
+	blob := resolve(t, r, "HEAD~1:"+workFile)
 	runGit(t, dir, base.Add(2*time.Hour), "commit", "--allow-empty", "-m", "lost")
 	runGit(t, dir, base.Add(3*time.Hour), "reset", "--hard", "HEAD~1")
 
-	blob = strings.TrimSpace(blob)
-	object := filepath.Join(dir, ".git", "objects", blob[:2], blob[2:])
-	if err := os.Chmod(object, 0o600); err != nil {
-		t.Fatalf("chmod: %v", err)
-	}
-	if err := os.Remove(object); err != nil {
-		t.Fatalf("remove: %v", err)
-	}
+	removeObject(t, dir, blob)
 
 	if _, err := r.Run(ctx, "fsck", "--connectivity-only"); err == nil {
 		t.Fatal("fsck reports no damage, so this test proves nothing")
 	}
-	lost, err := r.LostCommits(ctx)
-	if err != nil {
-		t.Fatalf("LostCommits: %v", err)
+	scan := lostCommits(t, r)
+	if len(scan.Commits) != 1 {
+		t.Errorf("got %d lost commits, want 1: %+v", len(scan.Commits), scan.Commits)
 	}
-	if len(lost) != 1 {
-		t.Errorf("got %d lost commits, want 1: %+v", len(lost), lost)
+	if !scan.Damaged {
+		t.Error("the scan does not report the damage")
+	}
+}
+
+func TestTheTipsAreKeptWhenGitCannotWalkTheChain(t *testing.T) {
+	dir, r := newHistory(t, 4)
+	ctx := context.Background()
+	tip, parent := resolve(t, r, "HEAD"), resolve(t, r, "HEAD~1")
+	runGit(t, dir, time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC), "reset", "--hard", "HEAD~2")
+	removeObject(t, dir, parent)
+	if err := os.WriteFile(filepath.Join(dir, ".git", "objects", parent[:2], parent[2:]), []byte("not an object"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.unreachableFrom(ctx, tip); !isFatal(err) {
+		t.Fatalf("unreachableFrom = %v, want git to give up on the corrupt parent", err)
+	}
+	lost, err := r.chainsOrTips(ctx, []string{tip})
+	if err != nil {
+		t.Fatalf("chainsOrTips: %v", err)
+	}
+	if len(lost) != 1 || lost[0].Hash != tip || len(lost[0].Parents) != 1 || lost[0].Parents[0] != parent {
+		t.Errorf("lost = %+v, want %s with its parent %s", lost, tip, parent)
+	}
+}
+
+func TestAnUnbornBranchIsNotDamage(t *testing.T) {
+	dir, r := newHistory(t, 2)
+	runGit(t, dir, time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC), "switch", "--orphan", "fresh")
+
+	if scan := lostCommits(t, r); scan.Damaged || len(scan.Commits) != 0 {
+		t.Errorf("scan = %+v, want a healthy repository with nothing lost", scan)
 	}
 }
 
@@ -204,12 +227,105 @@ func TestLostCommitsFindsResetHardCommit(t *testing.T) {
 
 	runGit(t, dir, base.Add(2*time.Hour), "reset", "--hard", "HEAD~1")
 
-	commits, err := r.LostCommits(context.Background())
-	if err != nil {
-		t.Fatalf("LostCommits: %v", err)
-	}
+	commits := lostCommits(t, r).Commits
 	if len(commits) != 1 || commits[0].Hash != lost {
 		t.Fatalf("LostCommits = %+v, want only %s", commits, lost)
 	}
 
+}
+
+func TestLostCommitsSurvivesABrokenHistory(t *testing.T) {
+	later := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name       string
+		damaged    bool
+		wholeChain bool
+		breakIt    func(t *testing.T, dir string, r *Runner)
+	}{
+		{"a branch file left empty", true, true, func(t *testing.T, dir string, _ *Runner) {
+			writeRef(t, dir, "broken", "")
+		}},
+		{"a branch on a missing commit", true, true, func(t *testing.T, dir string, _ *Runner) {
+			writeRef(t, dir, "broken", strings.Repeat("1", 40)+"\n")
+		}},
+		{"a missing commit in the lost chain", false, false, func(t *testing.T, dir string, r *Runner) {
+			removeObject(t, dir, resolve(t, r, "ORIG_HEAD~1"))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, r := newHistory(t, 4)
+			newest, older := resolve(t, r, "HEAD"), resolve(t, r, "HEAD~1")
+			runGit(t, dir, later, "reset", "--hard", "HEAD~2")
+			c.breakIt(t, dir, r)
+
+			scan := lostCommits(t, r)
+			if scan.Damaged != c.damaged {
+				t.Errorf("Damaged = %v, want %v", scan.Damaged, c.damaged)
+			}
+			recorded, err := r.LostInReflogs(context.Background())
+			if err != nil {
+				t.Fatalf("LostInReflogs: %v", err)
+			}
+			for name, got := range map[string][]LostCommit{"LostCommits": scan.Commits, "LostInReflogs": recorded} {
+				if len(got) == 0 || got[0].Hash != newest {
+					t.Fatalf("%s = %+v, want %s first", name, got, newest)
+				}
+				if c.wholeChain && (len(got) != 2 || got[1].Hash != older) {
+					t.Errorf("%s = %+v, want %s and %s", name, got, newest, older)
+				}
+			}
+		})
+	}
+}
+
+func lostCommits(t *testing.T, r *Runner) LostScan {
+	t.Helper()
+	scan, err := r.LostCommits(context.Background())
+	if err != nil {
+		t.Fatalf("LostCommits: %v", err)
+	}
+	return scan
+}
+
+func newHistory(t *testing.T, commits int) (string, *Runner) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	dir := t.TempDir()
+	base := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	initRepo(t, dir)
+	for i := range commits {
+		writeFile(t, dir, strings.Repeat("line\n", i+1))
+		runGit(t, dir, base, "add", workFile)
+		runGit(t, dir, base.Add(time.Duration(i)*time.Hour), "commit", "-m", "commit "+strconv.Itoa(i+1))
+	}
+	return dir, New(dir)
+}
+
+func resolve(t *testing.T, r *Runner, rev string) string {
+	t.Helper()
+	hash, err := r.Run(context.Background(), "rev-parse", "--verify", rev)
+	if err != nil {
+		t.Fatalf("rev-parse %s: %v", rev, err)
+	}
+	return strings.TrimSpace(hash)
+}
+
+func writeRef(t *testing.T, dir, branch, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ".git", "refs", "heads", branch), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func removeObject(t *testing.T, dir, hash string) {
+	t.Helper()
+	object := filepath.Join(dir, ".git", "objects", hash[:2], hash[2:])
+	if err := os.Chmod(object, 0o600); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	if err := os.Remove(object); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
 }

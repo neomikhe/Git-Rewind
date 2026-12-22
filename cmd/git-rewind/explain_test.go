@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -132,4 +134,35 @@ func detachedHeadRepo(t *testing.T) string {
 	git("commit", "-q", "-am", "second commit")
 	git("checkout", "-q", first)
 	return dir
+}
+
+func TestADamagedRepositoryIsNeverReportedAsHealthy(t *testing.T) {
+	dir := healthyRepo(t)
+	if out := decode[jsonExplain](t, []string{"explain", "--json"}, dir); out.Damaged {
+		t.Fatal("a healthy repository is reported as damaged")
+	}
+	blob := hermeticGit(t, dir)("rev-parse", "HEAD:f.txt")
+	object := filepath.Join(dir, ".git", "objects", blob[:2], blob[2:])
+	if err := os.Chmod(object, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(object); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"explain"}, {"find", "anything"}} {
+		var buf bytes.Buffer
+		if err := run(args, dir, &buf); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if out := buf.String(); !strings.Contains(out, "This repository is damaged") || strings.Contains(out, "Nothing looks wrong") {
+			t.Errorf("%v does not report the damage:\n%s", args, out)
+		}
+	}
+	if !decode[jsonExplain](t, []string{"explain", "--json"}, dir).Damaged {
+		t.Error("explain --json does not report the damage")
+	}
+	if !decode[jsonFind](t, []string{"find", "anything", "--json"}, dir).Damaged {
+		t.Error("find --json does not report the damage")
+	}
 }

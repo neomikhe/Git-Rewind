@@ -43,6 +43,8 @@ var spanish = map[Key]string{
 	FindUnreachableSingular: "%d commit inalcanzable",
 	FindUnreachablePlural:   "%d commits inalcanzables",
 
+	RepositoryDamaged: "Este repositorio está dañado: git detecta objetos ausentes o ilegibles, así que parte del trabajo perdido puede no aparecer aquí. Ejecuta \"git fsck\" para ver cuáles son.\n",
+
 	ExplainNoHistory:        "git-rewind: el repositorio aún no tiene historial, así que no hay nada que explicar.\n",
 	ExplainNoEvents:         "nada en el reflog",
 	ExplainHeading:          "Estado del repositorio\n\n",
