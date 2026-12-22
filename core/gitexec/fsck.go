@@ -51,6 +51,11 @@ func (r *Runner) LostCommits(ctx context.Context) ([]LostCommit, error) {
 	return lost, nil
 }
 
+// LostInReflogs returns the lost commits some reflog still records; unlike LostCommits, it never scans the repository.
+func (r *Runner) LostInReflogs(ctx context.Context) ([]LostCommit, error) {
+	return r.unreachableFrom(ctx, "--reflog")
+}
+
 func (r *Runner) unreachableFrom(ctx context.Context, starts ...string) ([]LostCommit, error) {
 	args := append([]string{"rev-list", "--timestamp", "--parents"}, starts...)
 	out, err := r.run(ctx, append(args, "--not", "--all", "--")...)
@@ -61,7 +66,7 @@ func (r *Runner) unreachableFrom(ctx context.Context, starts ...string) ([]LostC
 }
 
 func (r *Runner) lostTips(ctx context.Context) ([]string, error) {
-	out, err := r.run(ctx, "fsck", "--no-reflogs")
+	out, err := r.run(ctx, "fsck", "--no-reflogs", "--connectivity-only")
 	if err != nil {
 		return nil, err
 	}

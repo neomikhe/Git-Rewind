@@ -27,7 +27,7 @@ func (RestoreDroppedStash) Name() string { return "restore-dropped-stash" }
 func (RestoreDroppedStash) Title(p *i18n.Printer) string { return p.T(i18n.RecipeRestoreStashTitle) }
 
 func (RestoreDroppedStash) Detect(ctx context.Context, repo *Repo) (*safety.Plan, error) {
-	lost, err := repo.Git.LostCommits(ctx)
+	lost, err := repo.LostCommits(ctx)
 	if err != nil {
 		return nil, err
 	}

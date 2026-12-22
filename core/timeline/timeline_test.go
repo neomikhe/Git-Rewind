@@ -2,7 +2,9 @@ package timeline
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -244,6 +246,29 @@ func TestLoadWithHeadReturnsTheHeadTheEventsWereReadAgainst(t *testing.T) {
 	}
 	if len(events) == 0 || head.Hash != events[0].Entry.Hash || head.Branch != "main" {
 		t.Errorf("head = %+v with %d events, want main at the newest event's commit", head, len(events))
+	}
+}
+
+func TestLoadSurvivesAPrunedCommitTheReflogStillLists(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	built := buildResetHard(t)
+	lost := built.Anchors["lost"]
+	object := filepath.Join(built.Dir, ".git", "objects", lost[:2], lost[2:])
+	if err := os.Chmod(object, 0o600); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	if err := os.Remove(object); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	events, err := Load(context.Background(), gitexec.New(built.Dir), 0)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(events) == 0 || len(events[0].Orphaned) != 0 {
+		t.Errorf("events = %+v, want the reset without a recoverable commit", events)
 	}
 }
 
