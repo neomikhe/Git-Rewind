@@ -159,6 +159,22 @@ func TestASecondResetStillOffersToRecoverWhatItDiscarded(t *testing.T) {
 	}
 }
 
+func TestAStashMadeBeforeTheResetDoesNotHideTheLostCommit(t *testing.T) {
+	dir, run := newRepo(t)
+	for _, name := range []string{"one", "two", "three"} {
+		commitNamedFile(t, dir, run, name+".txt", name)
+	}
+	lost := run("rev-parse", "HEAD")
+	stashSomething(t, dir)
+	run("reset", "-q", "--hard", "HEAD~1")
+
+	repo := loadRepo(t, dir)
+	runRecipe(t, repo, RecoverAfterResetHard{})
+	if got := revParse(t, repo.Git, "HEAD"); got != lost {
+		t.Errorf("HEAD = %s after the rescue, want the commit under the stash, %s", got, lost)
+	}
+}
+
 func TestRestoreDroppedStashIgnoresStashesStillOnTheList(t *testing.T) {
 	dir, _, run := twoCommitRepoWithRunner(t)
 	for _, content := range []string{"three\n", "four\n"} {
@@ -584,4 +600,16 @@ func headOf(t *testing.T, repo *Repo) gitexec.Head {
 		t.Fatalf("HeadState: %v", err)
 	}
 	return head
+}
+
+func stashSomething(t *testing.T, dir string) {
+	t.Helper()
+	git := gitexec.New(dir)
+	if err := os.WriteFile(filepath.Join(dir, "unfinished.txt"), []byte("unfinished work\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-c", "user.name=Rewind Test", "-c", "user.email=test@example.invalid", "stash", "push", "-q", "--include-untracked"}
+	if _, err := git.Mutate(context.Background(), args...); err != nil {
+		t.Fatalf("stash: %v", err)
+	}
 }

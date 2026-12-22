@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"slices"
 	"sort"
@@ -23,9 +24,10 @@ const (
 	stashRef             = "refs/stash"
 	lostCommitMinFields  = 2
 	gitFatalExitCode     = 128
+	stashBaseField       = 1
 )
 
-// LostCommit is a commit that no branch, tag or stash reaches, and the parents it was built on.
+// LostCommit is a commit that no branch or tag reaches, and the parents it was built on.
 type LostCommit struct {
 	Hash    string
 	Parents []string
@@ -44,23 +46,28 @@ type fsckReport struct {
 	emptyTree bool
 }
 
-// LostCommits scans the repository for the commits no branch, tag or stash reaches, newest first.
+// LostCommits scans the repository for the commits no branch or tag reaches, newest first, leaving out live stashes.
 func (r *Runner) LostCommits(ctx context.Context) (LostScan, error) {
 	report, err := r.inspectObjects(ctx)
 	if err != nil {
 		return LostScan{}, err
 	}
+	stashed, err := r.stashedCommits(ctx)
+	if err != nil {
+		return LostScan{}, err
+	}
 
 	scan := LostScan{Damaged: report.damaged}
+	starts := slices.Concat(report.tips, slices.Sorted(maps.Keys(stashed)))
 	seen := make(map[string]bool)
-	for start := 0; start < len(report.tips); start += batchSize {
-		end := min(start+batchSize, len(report.tips))
+	for start := 0; start < len(starts); start += batchSize {
+		end := min(start+batchSize, len(starts))
 
-		batch, err := r.chainsOrTips(ctx, report.tips[start:end])
+		batch, err := r.chainsOrTips(ctx, starts[start:end])
 		if err != nil {
 			return LostScan{}, err
 		}
-		for _, commit := range batch {
+		for _, commit := range withoutCommits(batch, stashed) {
 			if !seen[commit.Hash] {
 				seen[commit.Hash] = true
 				scan.Commits = append(scan.Commits, commit)
@@ -81,12 +88,20 @@ func (r *Runner) LostInReflogs(ctx context.Context) ([]LostCommit, error) {
 		}
 		return scan.Commits, nil
 	}
-	return lost, err
+	if err != nil || len(lost) == 0 {
+		return nil, err
+	}
+
+	stashed, err := r.stashedCommits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return withoutCommits(lost, stashed), nil
 }
 
 func (r *Runner) unreachableFrom(ctx context.Context, starts ...string) ([]LostCommit, error) {
 	args := append([]string{"rev-list", "--timestamp", "--parents", "--ignore-missing", "--missing=allow-any"}, starts...)
-	out, err := r.run(ctx, append(args, "--not", "--all", "--")...)
+	out, err := r.run(ctx, append(args, "--not", "--exclude="+stashRef, "--all", "--")...)
 	if err != nil {
 		return nil, err
 	}
@@ -118,19 +133,10 @@ func (r *Runner) inspectObjects(ctx context.Context) (fsckReport, error) {
 	report := parseFsck(out)
 	report.damaged = report.damaged || (err != nil && !report.emptyTree)
 	slices.Sort(report.tips)
-	if len(report.tips) == 0 {
-		return report, nil
-	}
-
-	stashed, err := r.stashHashes(ctx)
-	if err != nil {
-		return fsckReport{}, err
-	}
-	report.tips = slices.DeleteFunc(report.tips, func(hash string) bool { return stashed[hash] })
 	return report, nil
 }
 
-func (r *Runner) stashHashes(ctx context.Context) (map[string]bool, error) {
+func (r *Runner) stashedCommits(ctx context.Context) (map[string]bool, error) {
 	out, err := r.run(ctx, "for-each-ref", "--format=%(refname)", stashRef)
 	if err != nil {
 		return nil, err
@@ -138,7 +144,27 @@ func (r *Runner) stashHashes(ctx context.Context) (map[string]bool, error) {
 	if strings.TrimSpace(string(out)) == "" {
 		return nil, nil
 	}
-	return r.recordedHashes(ctx, stashRef)
+	return r.recordedStashes(ctx)
+}
+
+func (r *Runner) recordedStashes(ctx context.Context) (map[string]bool, error) {
+	out, err := r.run(ctx, "reflog", "show", "--no-show-signature", "--format=%H %P", stashRef, "--")
+	if err != nil {
+		return nil, err
+	}
+	stashed := make(map[string]bool)
+	for _, line := range strings.Split(string(out), "\n") {
+		hashes := strings.Fields(line)
+		if err := requireFullHashes(hashes); err != nil {
+			return nil, fmt.Errorf("stash reflog: %w", err)
+		}
+		for i, hash := range hashes {
+			if i != stashBaseField {
+				stashed[hash] = true
+			}
+		}
+	}
+	return stashed, nil
 }
 
 func reportsDamage(err error) bool {
@@ -156,6 +182,16 @@ func exitCode(err error) int {
 		return 0
 	}
 	return exitErr.ExitCode()
+}
+
+func withoutCommits(commits []LostCommit, excluded map[string]bool) []LostCommit {
+	kept := commits[:0]
+	for _, commit := range commits {
+		if !excluded[commit.Hash] {
+			kept = append(kept, commit)
+		}
+	}
+	return kept
 }
 
 func parseFsck(out []byte) fsckReport {
