@@ -132,6 +132,8 @@ var spanish = map[Key]string{
 	TuiDoneRan:            "\n  Se ejecutó:\n",
 	TuiDoneRerun:          "\n  Vuelve a ejecutar git rewind para ver la línea de tiempo actualizada.\n",
 	TuiWorking:            "Trabajando...\n",
+	TuiLinesHidden:        "%d líneas ocultas: amplía la ventana",
+	TuiLinesHiddenConfirm: "%d líneas ocultas: amplía la ventana para aplicar el rescate",
 	TuiError:              "Error: %s",
 	TuiErrDirtyTree:       "se descartarían cambios sin commitear; pulsa f para aplicarlo igualmente, o sal y haz commit o stash antes",
 	TuiErrHeadMoved:       "HEAD se movió desde que se leyó este historial, así que el rescate podría apuntar a la rama equivocada; no se cambió nada — sal y vuelve a ejecutar git rewind",

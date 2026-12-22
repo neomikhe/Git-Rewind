@@ -121,6 +121,8 @@ const (
 	TuiDoneRan
 	TuiDoneRerun
 	TuiWorking
+	TuiLinesHidden
+	TuiLinesHiddenConfirm
 	TuiError
 	TuiErrDirtyTree
 	TuiErrHeadMoved

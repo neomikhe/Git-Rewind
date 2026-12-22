@@ -132,6 +132,8 @@ var english = map[Key]string{
 	TuiDoneRan:            "\n  Ran:\n",
 	TuiDoneRerun:          "\n  Re-run git rewind to see the updated timeline.\n",
 	TuiWorking:            "Working...\n",
+	TuiLinesHidden:        "%d lines hidden: enlarge the window",
+	TuiLinesHiddenConfirm: "%d lines hidden: enlarge the window to apply the rescue",
 	TuiError:              "Error: %s",
 	TuiErrDirtyTree:       "uncommitted changes would be discarded; press f to apply anyway, or quit and commit or stash them first",
 	TuiErrHeadMoved:       "HEAD moved since this history was read, so the rescue could target the wrong branch; nothing was changed — quit and run git rewind again",

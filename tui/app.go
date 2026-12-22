@@ -92,6 +92,7 @@ type model struct {
 	screen  screen
 	cursor  int
 	choice  int
+	width   int
 	height  int
 
 	now     time.Time
@@ -126,7 +127,7 @@ func (m model) Init() tea.Cmd { return nil }
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.height = msg.Height
+		m.width, m.height = msg.Width, msg.Height
 	case eventsMsg:
 		m.loading = false
 		m.err = msg.err
@@ -255,6 +256,9 @@ func (m model) onConfirmKey(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	selected := m.rescues[m.choice]
+	if (key == "y" || key == "f") && m.overflows(m.layOut(m.render())) {
+		return m, nil
+	}
 
 	switch key {
 	case "esc", "n", "left", "h", "backspace":
@@ -322,14 +326,13 @@ func applyCmd(s Session, plan safety.Plan, allowDiscard bool) tea.Cmd {
 }
 
 func (m model) View() tea.View {
-	view := tea.NewView(m.render())
+	view := tea.NewView(m.fit(m.render()))
 	view.AltScreen = true
 	return view
 }
 
 func (m model) render() string {
 	if m.help {
-
 		return m.helpView()
 	}
 	switch m.screen {
