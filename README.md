@@ -1,6 +1,6 @@
 # git-rewind
 
-**Undo any Git mistake — with an automatic backup, and the exact commands shown before anything runs.**
+**Undo Git mistakes — with an automatic backup, and the exact commands shown before anything runs.**
 
 [![CI](https://github.com/neomikhe/git-rewind/actions/workflows/ci.yml/badge.svg)](https://github.com/neomikhe/git-rewind/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/neomikhe/git-rewind.svg)](https://pkg.go.dev/github.com/neomikhe/git-rewind)
@@ -9,8 +9,8 @@
 You ran `git reset --hard`. Or you amended the wrong commit, deleted a branch that still had
 work on it, or finished a rebase and watched an afternoon disappear.
 
-Your work is almost certainly still there. Git keeps it — in the reflog, in unreachable
-objects — but getting it back means reading `HEAD@{3}`, decoding `git fsck --lost-found`,
+If it was committed, your work is almost certainly still there. Git keeps it — in the reflog,
+in unreachable objects — but getting it back means reading `HEAD@{3}`, decoding `git fsck --lost-found`,
 and typing another `reset --hard` while already rattled. That is a bad moment to be
 improvising with a destructive command.
 
@@ -104,9 +104,9 @@ Will run:
 y: apply  |  esc: back  |  q: quit  |  ?: help
 ```
 
-`?` opens a help screen for whichever screen you are on, listing exactly the keys that work
-there. On a very large repository the timeline loads the most recent events first and offers
-`m` to load older ones.
+`?` opens a help screen for whichever screen you are on, listing the keys it uses. On a very
+large repository the timeline loads the most recent events first and offers `m` to load older
+ones.
 
 ## What state am I actually in?
 
@@ -175,8 +175,15 @@ checksum published next to the file cannot prove. With the
 [GitHub CLI](https://cli.github.com/), where `ARCHIVE` is the file you downloaded:
 
 ```bash
-gh attestation verify ARCHIVE --repo neomikhe/Git-Rewind
+gh attestation verify ARCHIVE --repo neomikhe/Git-Rewind --signer-workflow neomikhe/Git-Rewind/.github/workflows/release.yml
 ```
+
+Add `--source-ref refs/tags/vX.Y.Z` to also pin the exact release.
+
+The macOS binaries are not notarized. If you downloaded the archive with a browser and macOS
+refuses to run `git-rewind`, verify the archive as above and, only if that succeeds, remove the
+quarantine flag with `xattr -d com.apple.quarantine ./git-rewind`. `go install` builds the
+binary on your machine and never runs into this.
 
 **Requirements:** `git` 2.19 or newer on your `PATH` at runtime, and Go 1.26+ if you build
 from source.
@@ -193,11 +200,13 @@ Linux, macOS and Windows are all supported and all tested in CI.
 | `git rewind find "<text>"` | Search unreachable commits by message and file contents. Read-only. |
 | `git rewind explain` | Diagnose the repository right now: HEAD, working tree, last event, what is recoverable. Read-only. |
 | `git rewind version` | Print the version, commit and platform — worth including in bug reports. |
+| `git rewind -h` | List the commands and flags. (`git rewind --help` makes Git look for a manual page instead.) |
 
 `last`, `find` and `explain` all accept `--json` for scripting. The document carries a
 `schema` field so a consumer can tell when the shape changes, errors still go to stderr with
 a non-zero exit, and `--json` never changes what a command *does* — a dry run stays a dry
-run. Flags may come before or after the search text.
+run. Flags may come before, after or between the words of the search text; after `--`,
+everything is text.
 
 ```console
 $ git rewind explain --json | jq '.rescue.name, .unreachableCommits'
@@ -221,6 +230,10 @@ $ git rewind explain --json | jq '.rescue.name, .unreachableCommits'
 Each one ships with an integration test that builds a genuinely broken repository, runs the
 rescue, and verifies the repository came back.
 
+What it cannot bring back is work Git never had — changes that were never committed or
+stashed — or commits Git has already deleted. By default Git keeps an unreachable commit for
+30 days while the reflog still lists it, and otherwise only until it is two weeks old.
+
 ## Is it safe?
 
 This is a tool that runs destructive Git commands on your repository, so the honest answer
@@ -243,7 +256,8 @@ convention:
   same path replaces them without either Git or git-rewind treating that as a change.
 - **Nothing here reimplements Git.** Every operation shells out to your own `git` binary
   using plumbing commands and stable `--format` output. There is no bespoke object-database
-  code that could corrupt a repository.
+  code that could corrupt a repository. It makes no network requests of its own; in a partial
+  clone, Git itself may download a missing object when a command reads it.
 
 Backing that up: **8 rescues, 7 reproducible broken-repository fixtures**, and a test suite
 that builds real repositories in real breakage — `reset --hard`, amend, deleted branch,
@@ -356,11 +370,34 @@ Everything you read is translated, including the rescue titles, their warnings a
 interactive interface. Git's own words never are: refs, hashes and the commands a rescue will
 run stay exactly as you would type them.
 
+## Stability
+
+The version is still 0.x, but these parts are already a contract, and tests pin them:
+
+- **Commands and flags.** `last`, `find`, `explain`, `version` and the flags `--yes`,
+  `--force`, `--json`, `--messages` and `--limit` keep their names and meaning. A breaking
+  change waits for a new minor version before 1.0, a new major version after it, and is
+  announced in the release notes.
+- **`--json`.** Every document carries `"schema": 1`. Under the same number, fields may be
+  added, but none is renamed, removed or changes type, and an empty list is `[]`, never
+  `null`. `rescue.name`, `lastEvent.kind` and `lastEvent.risk` are identifiers: the same in
+  every language, never renamed, though new ones can appear.
+- **Exit status.** Zero when the command did what it was asked, including when there was
+  nothing to undo. Otherwise non-zero, with the reason on stderr; with `--json`, stdout is
+  then empty. Except after `help`, an unknown flag or argument is an error, never ignored.
+  `last` and `explain` need a working tree, so they can fail in a bare repository.
+- **Safety.** No release weakens the dry run by default, the backup branch before every
+  change, or the refusal to discard uncommitted work without `--force`.
+
+Not covered: the wording and layout of the text output, the interactive screens and their
+keys, which rescue `last` picks when several apply, and the Go packages under `core/`.
+
 ## Status
 
 Early releases (0.x), under active development. The engine, all eight rescues, both front
 ends, `find`, `explain`, `--json` and the Spanish translation work and are tested on Linux,
-macOS and Windows. Homebrew, Scoop, AUR and winget packages are next.
+macOS and Windows. Homebrew, Scoop, AUR and winget packages are next. 1.0 follows once
+feedback from real repositories is in and no known bug can lose work.
 
 ## License
 
@@ -370,12 +407,12 @@ macOS and Windows. Homebrew, Scoop, AUR and winget packages are next.
 
 ## Español
 
-**Deshaz cualquier error de Git — con copia de seguridad automática y los comandos exactos a la vista antes de ejecutar nada.**
+**Deshaz errores de Git — con copia de seguridad automática y los comandos exactos a la vista antes de ejecutar nada.**
 
 Has hecho `git reset --hard`, o un `amend` sobre el commit equivocado, o has borrado una rama
-que todavía tenía trabajo. Tu trabajo casi con toda seguridad sigue ahí, pero recuperarlo
-implica leer el `reflog`, descifrar `git fsck` y escribir otro comando destructivo justo en
-el peor momento para improvisar.
+que todavía tenía trabajo. Si llegaste a commitearlo, casi con toda seguridad sigue ahí, pero
+recuperarlo implica leer el `reflog`, descifrar `git fsck` y escribir otro comando destructivo
+justo en el peor momento para improvisar.
 
 `git-rewind` lee ese estado por ti, lo explica en lenguaje llano y te ofrece el rescate como
 una vista previa que tú apruebas.
@@ -396,6 +433,11 @@ Con el binario en el `PATH`, Git lo invoca como subcomando nativo: `git rewind`.
 - `git rewind find "<texto>"` — busca trabajo perdido en los commits que ninguna rama alcanza,
   por mensaje y por contenido. Solo lectura.
 - `git rewind explain` — diagnostica el estado actual del repositorio. Solo lectura.
+- `git rewind -h` — enumera los comandos y las opciones.
+
+No puede recuperar lo que Git nunca tuvo (cambios que no llegaste a commitear ni a guardar en
+un stash) ni los commits que Git ya borró: por defecto los conserva 30 días mientras el reflog
+los recuerda y, si no, solo hasta que cumplen dos semanas.
 
 **¿Es seguro?**
 
@@ -410,7 +452,9 @@ Con el binario en el `PATH`, Git lo invoca como subcomando nativo: `git rewind`.
   entretanto. La única excepción viene del propio Git: los archivos que excluye tu
   `.gitignore` se consideran desechables, así que un `reset --hard` a un commit que versiona
   esa misma ruta los reemplaza.
-- **No se reimplementa Git.** Todo se delega en tu propio binario `git`.
+- **No se reimplementa Git.** Todo se delega en tu propio binario `git`. La herramienta no
+  hace peticiones de red; en un clon parcial, es el propio Git quien puede descargar un objeto
+  que falte.
 
 Respaldándolo: **8 rescates y 7 repositorios rotos reproducibles**, con tests de integración
 que rompen un repositorio de verdad y comprueban que el rescate lo arregla. CI en Linux,
