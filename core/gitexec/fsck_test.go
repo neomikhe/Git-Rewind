@@ -2,6 +2,7 @@ package gitexec
 
 import (
 	"context"
+	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -305,6 +306,24 @@ func TestLostCommitsSurvivesABrokenHistory(t *testing.T) {
 	}
 }
 
+func TestLostCommitsUnderstandsATranslatedGit(t *testing.T) {
+	dir, r := newHistory(t, 2)
+	lost := resolve(t, r, "HEAD")
+	runGit(t, dir, time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC), "reset", "--hard", "HEAD~1")
+
+	translateGit(t, "dangling %s %s", "actualizando %s %s")
+	raw, err := r.Run(context.Background(), "fsck", "--no-reflogs", "--connectivity-only")
+	if err != nil {
+		t.Fatalf("fsck: %v", err)
+	}
+	if !strings.Contains(raw, "actualizando") {
+		t.Skip("this git has no translations or this system has no Spanish locale")
+	}
+	if scan := lostCommits(t, r); len(scan.Commits) != 1 || scan.Commits[0].Hash != lost {
+		t.Errorf("scan = %+v, want only %s", scan, lost)
+	}
+}
+
 func lostCommits(t *testing.T, r *Runner) LostScan {
 	t.Helper()
 	scan, err := r.LostCommits(context.Background())
@@ -355,4 +374,39 @@ func removeObject(t *testing.T, dir, hash string) {
 	if err := os.Remove(object); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
+}
+
+func translateGit(t *testing.T, message, translation string) {
+	t.Helper()
+	domain := t.TempDir()
+	catalog := filepath.Join(domain, "es", "LC_MESSAGES")
+	if err := os.MkdirAll(catalog, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(catalog, "git.mo"), messageCatalog(message, translation), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_TEXTDOMAINDIR", domain)
+	t.Setenv("LC_ALL", "es_ES.UTF-8")
+	t.Setenv("LANGUAGE", "es")
+}
+
+func messageCatalog(message, translation string) []byte {
+	const magic, headerSize, entrySize = 0x950412de, 28, 8
+	pairs := [][2]string{{"", "Content-Type: text/plain; charset=UTF-8\n"}, {message, translation}}
+	tableSize := entrySize * len(pairs)
+
+	header := []int{magic, 0, len(pairs), headerSize, headerSize + tableSize, 0, 0}
+	var texts []byte
+	for side := range 2 {
+		for _, pair := range pairs {
+			header = append(header, len(pair[side]), headerSize+2*tableSize+len(texts))
+			texts = append(append(texts, pair[side]...), 0)
+		}
+	}
+	var catalog []byte
+	for _, field := range header {
+		catalog = binary.LittleEndian.AppendUint32(catalog, uint32(field)) //nolint:gosec // G115: small test constants.
+	}
+	return append(catalog, texts...)
 }

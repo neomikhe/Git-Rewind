@@ -22,6 +22,7 @@ const (
 	missingEmptyTree     = "missing tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	missingEmptyTree256  = "missing tree 6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
 	stashRef             = "refs/stash"
+	untranslatedOutput   = "LC_ALL=C"
 	lostCommitMinFields  = 2
 	gitFatalExitCode     = 128
 	stashBaseField       = 1
@@ -126,7 +127,10 @@ func (r *Runner) chainsOrTips(ctx context.Context, tips []string) ([]LostCommit,
 }
 
 func (r *Runner) inspectObjects(ctx context.Context) (fsckReport, error) {
-	out, err := r.run(ctx, "fsck", "--no-reflogs", "--connectivity-only")
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+
+	out, err := r.invoke(ctx, []string{untranslatedOutput}, "fsck", "--no-reflogs", "--connectivity-only")
 	if err != nil && !reportsDamage(err) {
 		return fsckReport{}, err
 	}
