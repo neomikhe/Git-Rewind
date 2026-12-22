@@ -60,11 +60,8 @@ func (r *Runner) ReflogHashes(ctx context.Context) (map[string]bool, error) {
 	if err != nil || !born {
 		return map[string]bool{}, err
 	}
-	return r.recordedHashes(ctx, "HEAD")
-}
 
-func (r *Runner) recordedHashes(ctx context.Context, ref string) (map[string]bool, error) {
-	out, err := r.run(ctx, "reflog", "show", "--no-show-signature", "--format=%H", ref, "--")
+	out, err := r.run(ctx, "reflog", "show", "--no-show-signature", "--format=%H", "HEAD", "--")
 	if err != nil {
 		return nil, err
 	}

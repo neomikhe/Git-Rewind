@@ -234,6 +234,33 @@ func TestLostCommitsFindsResetHardCommit(t *testing.T) {
 
 }
 
+func TestLostCommitsIncludesTheOnesOnlyAStashHolds(t *testing.T) {
+	dir, r := newHistory(t, 3)
+	ctx := context.Background()
+	lost := resolve(t, r, "HEAD")
+	later := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+
+	writeFile(t, dir, "unfinished\n")
+	runGit(t, dir, later, "stash")
+	runGit(t, dir, later, "reset", "--hard", "HEAD~1")
+
+	for _, stashes := range []string{"the latest stash", "an older stash"} {
+		scan := lostCommits(t, r)
+		if len(scan.Commits) != 1 || scan.Commits[0].Hash != lost || scan.Damaged {
+			t.Errorf("under %s: scan = %+v, want only %s in a healthy repository", stashes, scan, lost)
+		}
+		recorded, err := r.LostInReflogs(ctx)
+		if err != nil {
+			t.Fatalf("LostInReflogs: %v", err)
+		}
+		if len(recorded) != 1 || recorded[0].Hash != lost {
+			t.Errorf("under %s: LostInReflogs = %+v, want only %s", stashes, recorded, lost)
+		}
+		writeFile(t, dir, "something else\n")
+		runGit(t, dir, later.Add(time.Hour), "stash")
+	}
+}
+
 func TestLostCommitsSurvivesABrokenHistory(t *testing.T) {
 	later := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
