@@ -1,0 +1,46 @@
+name: Rescue request
+description: A Git mistake git-rewind should be able to undo.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The README lists what can already be rescued. A good request describes one mistake, how
+        to reproduce it from an empty repository, and how you would undo it by hand.
+
+        This tracker is public: use an example repository, not your real one.
+  - type: textarea
+    id: mistake
+    attributes:
+      label: What goes wrong?
+      description: The mistake, and what a person loses or ends up with because of it.
+      placeholder: After `git cherry-pick` of the wrong commit, the branch carries a change that should not be there.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: Commands that start with `git init`. They become the fixture the rescue is tested against.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: by-hand
+    attributes:
+      label: How would you undo it by hand?
+      description: The git commands, if you know them. Say what they would overwrite.
+      render: shell
+  - type: textarea
+    id: evidence
+    attributes:
+      label: What does Git remember about it?
+      description: Output of `git reflog` right after the mistake, in the example repository.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before submitting
+      options:
+        - label: Everything above comes from an example repository and contains nothing private.
+          required: true
