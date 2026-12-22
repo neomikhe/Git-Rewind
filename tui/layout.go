@@ -56,7 +56,8 @@ func (m model) wrap(content string) []string {
 			continue
 		}
 		indent := indentation(line, m.width)
-		body := lipgloss.Wrap(line, narrowed(line, m.width-len(indent)), " ")
+		limit := narrowed(line, m.width-len(indent))
+		body := ansi.Hardwrap(lipgloss.Wrap(line, limit, " "), limit, true)
 		for i, part := range strings.Split(body, "\n") {
 			if i > 0 {
 				part = indent + part
