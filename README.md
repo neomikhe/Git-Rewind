@@ -198,7 +198,7 @@ Linux, macOS and Windows are all supported and all tested in CI.
 | `git rewind last --yes` | Apply that rescue. A backup branch is created first. |
 | `git rewind last --yes --force` | Also allow it when the rescue would discard uncommitted changes. |
 | `git rewind find "<text>"` | Search unreachable commits by message and file contents. Read-only. |
-| `git rewind explain` | Diagnose the repository right now: HEAD, working tree, last event, what is recoverable. Read-only. |
+| `git rewind explain` | Diagnose the repository right now: HEAD, working tree, last event, what is recoverable, whether Git reports damage. Read-only. |
 | `git rewind version` | Print the version, commit and platform — worth including in bug reports. |
 | `git rewind -h` | List the commands and flags. (`git rewind --help` makes Git look for a manual page instead.) |
 

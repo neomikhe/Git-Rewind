@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
-
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +16,10 @@ import (
 
 const (
 	danglingCommitPrefix = "dangling commit "
+	unreadableTipPrefix  = "dangling unknown "
+	missingObjectPrefix  = "missing "
+	missingEmptyTree     = "missing tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	missingEmptyTree256  = "missing tree 6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
 	stashRef             = "refs/stash"
 	lostCommitMinFields  = 2
 	gitFatalExitCode     = 128
@@ -28,40 +32,60 @@ type LostCommit struct {
 	When    time.Time
 }
 
-// LostCommits returns every commit that no branch, tag or stash reaches but that still exists, newest first.
-func (r *Runner) LostCommits(ctx context.Context) ([]LostCommit, error) {
-	tips, err := r.lostTips(ctx)
+// LostScan is what a scan of the whole repository found: the lost commits, and whether objects are damaged.
+type LostScan struct {
+	Commits []LostCommit
+	Damaged bool
+}
+
+type fsckReport struct {
+	tips      []string
+	damaged   bool
+	emptyTree bool
+}
+
+// LostCommits scans the repository for the commits no branch, tag or stash reaches, newest first.
+func (r *Runner) LostCommits(ctx context.Context) (LostScan, error) {
+	report, err := r.inspectObjects(ctx)
 	if err != nil {
-		return nil, err
+		return LostScan{}, err
 	}
 
-	var lost []LostCommit
+	scan := LostScan{Damaged: report.damaged}
 	seen := make(map[string]bool)
-	for start := 0; start < len(tips); start += batchSize {
-		end := min(start+batchSize, len(tips))
+	for start := 0; start < len(report.tips); start += batchSize {
+		end := min(start+batchSize, len(report.tips))
 
-		batch, err := r.unreachableFrom(ctx, tips[start:end]...)
+		batch, err := r.chainsOrTips(ctx, report.tips[start:end])
 		if err != nil {
-			return nil, err
+			return LostScan{}, err
 		}
 		for _, commit := range batch {
 			if !seen[commit.Hash] {
 				seen[commit.Hash] = true
-				lost = append(lost, commit)
+				scan.Commits = append(scan.Commits, commit)
 			}
 		}
 	}
-	sort.SliceStable(lost, func(i, j int) bool { return lost[i].When.After(lost[j].When) })
-	return lost, nil
+	sort.SliceStable(scan.Commits, func(i, j int) bool { return scan.Commits[i].When.After(scan.Commits[j].When) })
+	return scan, nil
 }
 
-// LostInReflogs returns the lost commits some reflog still records; unlike LostCommits, it never scans the repository.
+// LostInReflogs returns the lost commits some reflog still records; unlike LostCommits, it scans only a damaged repository.
 func (r *Runner) LostInReflogs(ctx context.Context) ([]LostCommit, error) {
-	return r.unreachableFrom(ctx, "--reflog")
+	lost, err := r.unreachableFrom(ctx, "--reflog")
+	if isFatal(err) {
+		scan, scanErr := r.LostCommits(ctx)
+		if scanErr != nil {
+			return nil, err
+		}
+		return scan.Commits, nil
+	}
+	return lost, err
 }
 
 func (r *Runner) unreachableFrom(ctx context.Context, starts ...string) ([]LostCommit, error) {
-	args := append([]string{"rev-list", "--timestamp", "--parents"}, starts...)
+	args := append([]string{"rev-list", "--timestamp", "--parents", "--ignore-missing", "--missing=allow-any"}, starts...)
 	out, err := r.run(ctx, append(args, "--not", "--all", "--")...)
 	if err != nil {
 		return nil, err
@@ -69,33 +93,41 @@ func (r *Runner) unreachableFrom(ctx context.Context, starts ...string) ([]LostC
 	return parseLostCommits(out)
 }
 
-func (r *Runner) lostTips(ctx context.Context) ([]string, error) {
-	out, err := r.run(ctx, "fsck", "--no-reflogs", "--connectivity-only")
-	if err != nil && !reportsDamage(err) {
+func (r *Runner) chainsOrTips(ctx context.Context, tips []string) ([]LostCommit, error) {
+	lost, err := r.unreachableFrom(ctx, tips...)
+	if !isFatal(err) {
+		return lost, err
+	}
+
+	commits, metaErr := r.CommitMetas(ctx, tips)
+	if metaErr != nil {
 		return nil, err
 	}
-	dangling := parseDanglingCommits(out)
-	if len(dangling) == 0 {
-		return nil, nil
+	lost = make([]LostCommit, len(commits))
+	for i, c := range commits {
+		lost[i] = LostCommit{Hash: c.Hash, Parents: c.Parents, When: c.When}
+	}
+	return lost, nil
+}
+
+func (r *Runner) inspectObjects(ctx context.Context) (fsckReport, error) {
+	out, err := r.run(ctx, "fsck", "--no-reflogs", "--connectivity-only")
+	if err != nil && !reportsDamage(err) {
+		return fsckReport{}, err
+	}
+	report := parseFsck(out)
+	report.damaged = report.damaged || (err != nil && !report.emptyTree)
+	slices.Sort(report.tips)
+	if len(report.tips) == 0 {
+		return report, nil
 	}
 
 	stashed, err := r.stashHashes(ctx)
 	if err != nil {
-		return nil, err
+		return fsckReport{}, err
 	}
-	tips := dangling[:0]
-	for _, hash := range dangling {
-		if !stashed[hash] {
-			tips = append(tips, hash)
-		}
-	}
-	sort.Strings(tips)
-	return tips, nil
-}
-
-func reportsDamage(err error) bool {
-	var exitErr *exec.ExitError
-	return errors.As(err, &exitErr) && exitErr.ExitCode() > 0 && exitErr.ExitCode() < gitFatalExitCode
+	report.tips = slices.DeleteFunc(report.tips, func(hash string) bool { return stashed[hash] })
+	return report, nil
 }
 
 func (r *Runner) stashHashes(ctx context.Context) (map[string]bool, error) {
@@ -109,20 +141,41 @@ func (r *Runner) stashHashes(ctx context.Context) (map[string]bool, error) {
 	return r.recordedHashes(ctx, stashRef)
 }
 
-func parseDanglingCommits(out []byte) []string {
-	var tips []string
+func reportsDamage(err error) bool {
+	code := exitCode(err)
+	return code > 0 && code < gitFatalExitCode
+}
+
+func isFatal(err error) bool {
+	return exitCode(err) == gitFatalExitCode
+}
+
+func exitCode(err error) int {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return 0
+	}
+	return exitErr.ExitCode()
+}
+
+func parseFsck(out []byte) fsckReport {
+	var report fsckReport
 
 	scanner := bufio.NewScanner(bytes.NewReader(out))
 	for scanner.Scan() {
-		hash, ok := strings.CutPrefix(scanner.Text(), danglingCommitPrefix)
-		if !ok {
-			continue
-		}
-		if hash = strings.TrimSpace(hash); isFullHash(hash) {
-			tips = append(tips, hash)
+		line := strings.TrimSpace(scanner.Text())
+		switch {
+		case line == missingEmptyTree || line == missingEmptyTree256:
+			report.emptyTree = true
+		case strings.HasPrefix(line, missingObjectPrefix) || strings.HasPrefix(line, unreadableTipPrefix):
+			report.damaged = true
+		case strings.HasPrefix(line, danglingCommitPrefix):
+			if hash := strings.TrimPrefix(line, danglingCommitPrefix); isFullHash(hash) {
+				report.tips = append(report.tips, hash)
+			}
 		}
 	}
-	return tips
+	return report
 }
 
 func parseLostCommits(out []byte) ([]LostCommit, error) {

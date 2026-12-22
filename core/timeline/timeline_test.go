@@ -222,11 +222,11 @@ func TestFromReflogOnRealResetHard(t *testing.T) {
 		t.Errorf("most recent event Risk = %v, want %v", events[0].Risk, RiskRed)
 	}
 
-	commits, err := runner.LostCommits(context.Background())
+	scan, err := runner.LostCommits(context.Background())
 	if err != nil {
 		t.Fatalf("LostCommits: %v", err)
 	}
-	AttachOrphans(events, commits)
+	AttachOrphans(events, scan.Commits)
 
 	lost := built.Anchors["lost"]
 	if got := events[0].Orphaned; len(got) != 1 || got[0] != lost {

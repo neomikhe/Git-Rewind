@@ -46,6 +46,8 @@ const (
 	FindUnreachableSingular
 	FindUnreachablePlural
 
+	RepositoryDamaged
+
 	ExplainNoHistory
 	ExplainNoEvents
 	ExplainHeading

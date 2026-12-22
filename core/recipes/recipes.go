@@ -18,21 +18,21 @@ type Repo struct {
 	Events  []timeline.Event
 	Printer *i18n.Printer
 
-	lost     []gitexec.LostCommit
-	lostRead bool
+	scan    gitexec.LostScan
+	scanned bool
 }
 
-// LostCommits returns the commits no branch, tag or stash reaches, scanning the repository only once.
-func (r *Repo) LostCommits(ctx context.Context) ([]gitexec.LostCommit, error) {
-	if r.lostRead {
-		return r.lost, nil
+// LostCommits returns what a scan for lost commits found, scanning the repository only once.
+func (r *Repo) LostCommits(ctx context.Context) (gitexec.LostScan, error) {
+	if r.scanned {
+		return r.scan, nil
 	}
-	lost, err := r.Git.LostCommits(ctx)
+	scan, err := r.Git.LostCommits(ctx)
 	if err != nil {
-		return nil, err
+		return gitexec.LostScan{}, err
 	}
-	r.lost, r.lostRead = lost, true
-	return lost, nil
+	r.scan, r.scanned = scan, true
+	return scan, nil
 }
 
 // Say returns the repository's printer, or an English one when none was supplied.

@@ -20,6 +20,7 @@ type diagnosis struct {
 	status    safety.Status
 	events    []timeline.Event
 	orphans   int
+	damaged   bool
 	rescue    recipes.Recipe
 	now       time.Time
 	unhealthy bool
@@ -48,11 +49,11 @@ func runExplain(args []string, dir string, stdout io.Writer, p *i18n.Printer) er
 		return err
 	}
 	repo := &recipes.Repo{Git: git, Events: events, Printer: p}
-	lost, err := repo.LostCommits(ctx)
+	scan, err := repo.LostCommits(ctx)
 	if err != nil {
 		return err
 	}
-	d.orphans = len(lost)
+	d.orphans, d.damaged = len(scan.Commits), scan.Damaged
 
 	rescue, plan, err := chooseRescue(ctx, repo)
 	if err != nil {
@@ -61,7 +62,7 @@ func runExplain(args []string, dir string, stdout io.Writer, p *i18n.Printer) er
 	if plan != nil {
 		d.rescue = rescue
 	}
-	d.unhealthy = d.orphans > 0 || d.head.Detached
+	d.unhealthy = d.orphans > 0 || d.head.Detached || d.damaged
 
 	if *asJSON {
 		return writeJSON(stdout, explainResult(p, d))
@@ -96,6 +97,9 @@ func describeState(p *i18n.Printer, d diagnosis) string {
 	}
 	if d.orphans > 0 {
 		b.WriteString(p.T(i18n.ExplainFindHint))
+	}
+	if d.damaged {
+		b.WriteString(p.T(i18n.RepositoryDamaged))
 	}
 	if d.rescue == nil && !d.unhealthy {
 		b.WriteString(p.T(i18n.ExplainNothingWrong))

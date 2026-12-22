@@ -80,6 +80,7 @@ const lastNothingShape = `.applied bool
 .workingTreeClean bool`
 
 const findShape = `.command string
+.damaged bool
 .inspected number
 .matches[].author string
 .matches[].files[].line number
@@ -97,6 +98,7 @@ const findShape = `.command string
 .truncated bool`
 
 const findNothingShape = `.command string
+.damaged bool
 .inspected number
 .matches[]
 .orphanCommits number
@@ -105,6 +107,7 @@ const findNothingShape = `.command string
 .truncated bool`
 
 const explainShape = `.command string
+.damaged bool
 .head.branch string
 .head.detached bool
 .head.hash string
@@ -122,6 +125,7 @@ const explainShape = `.command string
 .workingTree.clean bool`
 
 const explainNothingShape = `.command string
+.damaged bool
 .head.branch string
 .head.detached bool
 .head.hash string

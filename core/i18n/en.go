@@ -43,6 +43,8 @@ var english = map[Key]string{
 	FindUnreachableSingular: "%d unreachable commit",
 	FindUnreachablePlural:   "%d unreachable commits",
 
+	RepositoryDamaged: "This repository is damaged: git reports missing or unreadable objects, so some lost work may not be listed here. Run \"git fsck\" to see which ones.\n",
+
 	ExplainNoHistory:        "git-rewind: no repository history yet, so there is nothing to explain.\n",
 	ExplainNoEvents:         "nothing in the reflog",
 	ExplainHeading:          "Repository state\n\n",

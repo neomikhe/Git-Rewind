@@ -72,6 +72,7 @@ type jsonExplain struct {
 	WorkingTree jsonWorkingTree `json:"workingTree"`
 	LastEvent   *jsonEvent      `json:"lastEvent"`
 	Unreachable int             `json:"unreachableCommits"`
+	Damaged     bool            `json:"damaged"`
 	Rescue      *jsonRescue     `json:"rescue"`
 }
 
@@ -82,6 +83,7 @@ type jsonFind struct {
 	Orphans   int         `json:"orphanCommits"`
 	Inspected int         `json:"inspected"`
 	Truncated bool        `json:"truncated"`
+	Damaged   bool        `json:"damaged"`
 	Matches   []jsonMatch `json:"matches"`
 }
 
@@ -168,6 +170,7 @@ func explainResult(p *i18n.Printer, d diagnosis) jsonExplain {
 		Head:        toJSONHead(d.head),
 		WorkingTree: toJSONWorkingTree(d.status),
 		Unreachable: d.orphans,
+		Damaged:     d.damaged,
 		Rescue:      toJSONRescue(d.rescue, p),
 	}
 	if len(d.events) > 0 {

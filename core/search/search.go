@@ -35,6 +35,7 @@ type Result struct {
 	Matches   []Match
 	Inspected int
 	Orphans   int
+	Damaged   bool
 }
 
 // Truncated reports whether orphaned commits were left uninspected because of MaxCommits.
@@ -48,13 +49,13 @@ func Find(ctx context.Context, git *gitexec.Runner, query string, opts Options) 
 		return result, nil
 	}
 
-	lost, err := git.LostCommits(ctx)
+	scan, err := git.LostCommits(ctx)
 	if err != nil {
 		return result, err
 	}
-	result.Orphans = len(lost)
+	result.Orphans, result.Damaged = len(scan.Commits), scan.Damaged
 
-	commits, err := describeNewest(ctx, git, lost, opts.MaxCommits)
+	commits, err := describeNewest(ctx, git, scan.Commits, opts.MaxCommits)
 	if err != nil {
 		return result, err
 	}

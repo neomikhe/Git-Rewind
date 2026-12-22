@@ -51,6 +51,7 @@ func runFind(args []string, dir string, stdout io.Writer, p *i18n.Printer) error
 			Orphans:   result.Orphans,
 			Inspected: result.Inspected,
 			Truncated: result.Truncated(),
+			Damaged:   result.Damaged,
 			Matches:   toJSONMatches(result.Matches),
 		})
 	}
@@ -81,6 +82,14 @@ func followsTerminator(args, rest []string) bool {
 }
 
 func describeSearch(p *i18n.Printer, r search.Result) string {
+	report := describeMatches(p, r)
+	if r.Damaged {
+		report += "\n" + p.T(i18n.RepositoryDamaged)
+	}
+	return report
+}
+
+func describeMatches(p *i18n.Printer, r search.Result) string {
 	if len(r.Matches) == 0 {
 		return nothingFound(p, r)
 	}
