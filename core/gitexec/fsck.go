@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"sort"
+
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +18,7 @@ const (
 	danglingCommitPrefix = "dangling commit "
 	stashRef             = "refs/stash"
 	lostCommitMinFields  = 2
+	gitFatalExitCode     = 128
 )
 
 // LostCommit is a commit that no branch, tag or stash reaches, and the parents it was built on.
@@ -67,7 +71,7 @@ func (r *Runner) unreachableFrom(ctx context.Context, starts ...string) ([]LostC
 
 func (r *Runner) lostTips(ctx context.Context) ([]string, error) {
 	out, err := r.run(ctx, "fsck", "--no-reflogs", "--connectivity-only")
-	if err != nil {
+	if err != nil && !reportsDamage(err) {
 		return nil, err
 	}
 	dangling := parseDanglingCommits(out)
@@ -87,6 +91,11 @@ func (r *Runner) lostTips(ctx context.Context) ([]string, error) {
 	}
 	sort.Strings(tips)
 	return tips, nil
+}
+
+func reportsDamage(err error) bool {
+	var exitErr *exec.ExitError
+	return errors.As(err, &exitErr) && exitErr.ExitCode() > 0 && exitErr.ExitCode() < gitFatalExitCode
 }
 
 func (r *Runner) stashHashes(ctx context.Context) (map[string]bool, error) {

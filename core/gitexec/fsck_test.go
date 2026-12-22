@@ -2,7 +2,10 @@ package gitexec
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,7 +127,60 @@ func TestLostCommitsLeavesOutStashesStillOnTheList(t *testing.T) {
 	}
 }
 
+func TestLostCommitsWorksInADamagedRepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	dir := t.TempDir()
+	base := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+
+	initRepo(t, dir)
+	for i, content := range []string{"a\n", "b\n"} {
+		writeFile(t, dir, content)
+		runGit(t, dir, base, "add", workFile)
+		runGit(t, dir, base.Add(time.Duration(i)*time.Hour), "commit", "-m", content)
+	}
+	r := New(dir)
+	ctx := context.Background()
+	blob, err := r.Run(ctx, "rev-parse", "HEAD~1:"+workFile)
+	if err != nil {
+		t.Fatalf("rev-parse: %v", err)
+	}
+	runGit(t, dir, base.Add(2*time.Hour), "commit", "--allow-empty", "-m", "lost")
+	runGit(t, dir, base.Add(3*time.Hour), "reset", "--hard", "HEAD~1")
+
+	blob = strings.TrimSpace(blob)
+	object := filepath.Join(dir, ".git", "objects", blob[:2], blob[2:])
+	if err := os.Chmod(object, 0o600); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	if err := os.Remove(object); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	if _, err := r.Run(ctx, "fsck", "--connectivity-only"); err == nil {
+		t.Fatal("fsck reports no damage, so this test proves nothing")
+	}
+	lost, err := r.LostCommits(ctx)
+	if err != nil {
+		t.Fatalf("LostCommits: %v", err)
+	}
+	if len(lost) != 1 {
+		t.Errorf("got %d lost commits, want 1: %+v", len(lost), lost)
+	}
+}
+
+func TestLostCommitsStillFailsOutsideARepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	if lost, err := New(t.TempDir()).LostCommits(context.Background()); err == nil {
+		t.Errorf("LostCommits = %v outside a repository, want an error", lost)
+	}
+}
+
 func TestLostCommitsFindsResetHardCommit(t *testing.T) {
+
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not found in PATH")
 	}
