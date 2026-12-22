@@ -230,14 +230,15 @@ func TestLoadWithHeadOnAnEmptyRepository(t *testing.T) {
 		t.Skip("git not found in PATH")
 	}
 	dir := t.TempDir()
-	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed "git" command with a test-created directory.
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", dir).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed "git" command with a test-created directory.
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
 
 	head, events, err := LoadWithHead(context.Background(), gitexec.New(dir), 0)
-	if err != nil || len(events) != 0 || head != (gitexec.Head{}) {
-		t.Errorf("LoadWithHead on an empty repo = %+v, %d events, %v; want nothing and no error", head, len(events), err)
+	if err != nil || len(events) != 0 || head != (gitexec.Head{Branch: "main"}) {
+		t.Errorf("LoadWithHead on an empty repo = %+v, %d events, %v; want only the branch name and no error", head, len(events), err)
 	}
+
 }
 
 func buildScenario(t *testing.T, name string) scenario.Built {
