@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/neomikhe/git-rewind/core/config"
 	"github.com/neomikhe/git-rewind/core/gitexec"
 	"github.com/neomikhe/git-rewind/core/i18n"
@@ -83,7 +85,15 @@ func runTimeline(dir string, stdout io.Writer, p *i18n.Printer) error {
 	if len(events) == 0 {
 		return flush(stdout, p.T(i18n.RootNoHistory))
 	}
+	if !isTerminal(stdout) {
+		return errors.New(p.T(i18n.RootNeedsTerminal))
+	}
 	return tui.Run(tui.Session{Git: git, Head: head, Events: events, Limit: tui.PageSize, Printer: p})
+}
+
+func isTerminal(w io.Writer) bool {
+	file, ok := w.(*os.File)
+	return ok && term.IsTerminal(file.Fd())
 }
 
 func runVersion(args []string, stdout io.Writer, p *i18n.Printer) error {

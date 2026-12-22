@@ -65,6 +65,7 @@ var spanish = map[Key]string{
 	ExplainChangePlural:     "%d cambios sin commitear",
 
 	RootNoHistory:          "git-rewind: el repositorio aún no tiene historial que mostrar.\n",
+	RootNeedsTerminal:      "la línea de tiempo interactiva necesita una terminal; en un script o una tubería usa \"git rewind explain\", \"last\" o \"find\"",
 	RootUnknownCommand:     "comando desconocido %q (\"git rewind -h\" los enumera)",
 	RootUnexpectedArgument: "argumento inesperado %q (\"git rewind -h\" enumera los comandos y las opciones)",
 	RootBadFlag:            "opción no válida: %v (\"git rewind -h\" enumera las opciones)",
