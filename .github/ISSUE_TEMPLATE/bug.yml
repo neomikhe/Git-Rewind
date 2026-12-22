@@ -1,0 +1,75 @@
+name: Bug report
+description: Something git-rewind did, said or refused that looks wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If git-rewind ran and work is missing, do not run `git gc` or delete any branch yet. The
+        state from before the rescue is on a branch named `backup/rewind-<timestamp>`; list them
+        with `git branch --list "backup/*"`.
+
+        This tracker is public. Reflog output contains names and e-mail addresses, and commit
+        messages and paths can be private: remove anything you would not publish. Report a
+        security problem privately instead, with the link on the previous page.
+  - type: dropdown
+    id: impact
+    attributes:
+      label: What was the impact?
+      options:
+        - Work was lost, or may have been
+        - A rescue did the wrong thing, but nothing was lost
+        - A rescue that should have been offered was not
+        - Wrong or confusing output
+        - It failed with an error
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened, and what did you expect?
+      description: The git commands that led there matter most. A sequence that starts from an empty repository is ideal.
+      placeholder: |
+        1. git init, two commits
+        2. git reset --hard HEAD~1
+        3. git rewind last
+
+        Expected: ...
+        Got: ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of git-rewind
+      description: Copy the text exactly, including any error. Replace names, e-mail addresses and private paths.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: git-rewind version
+      description: Output of `git rewind version`.
+      placeholder: git-rewind 0.1.2 (commit ..., built ..., linux/amd64)
+    validations:
+      required: true
+  - type: input
+    id: git-version
+    attributes:
+      label: Git version
+      description: Output of `git --version`.
+      placeholder: git version 2.47.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, terminal and how you installed it
+      placeholder: Windows 11, Windows Terminal, release archive
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed names, e-mail addresses, tokens and private paths from everything above.
+          required: true
