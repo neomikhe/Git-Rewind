@@ -77,7 +77,7 @@ func (r *Runner) invoke(ctx context.Context, args ...string) ([]byte, error) {
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return nil, fmt.Errorf("git %s: %w: %s", r.redact(describeArgs(args)), err, r.redact(printableLines(stderr.String())))
+		return stdout.Bytes(), fmt.Errorf("git %s: %w: %s", r.redact(describeArgs(args)), err, r.redact(printableLines(stderr.String())))
 	}
 	return stdout.Bytes(), nil
 }
