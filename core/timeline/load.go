@@ -31,7 +31,9 @@ func LoadWithHead(ctx context.Context, git *gitexec.Runner, limit int) (gitexec.
 	}
 	if headErr != nil {
 		if len(events) == 0 {
-			return gitexec.Head{}, nil, nil
+			branch, err := git.CurrentBranch(ctx)
+			return gitexec.Head{Branch: branch}, nil, err
+
 		}
 		return gitexec.Head{}, nil, headErr
 	}

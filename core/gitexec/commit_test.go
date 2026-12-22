@@ -306,3 +306,23 @@ func TestHeadState(t *testing.T) {
 		t.Errorf("Hash = %s, want the same commit %s", detached.Hash, attached.Hash)
 	}
 }
+
+func TestHeadStateBeforeTheFirstCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	dir := t.TempDir()
+	initRepo(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "HEAD"), []byte("not a ref\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	r := New(dir)
+	if head, err := r.HeadState(ctx); err == nil {
+		t.Errorf("HeadState = %+v, want an error: a file named HEAD is not a commit", head)
+	}
+	if branch, err := r.CurrentBranch(ctx); err != nil || branch != "main" {
+		t.Errorf("CurrentBranch = %q, %v; want main", branch, err)
+	}
+}
