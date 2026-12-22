@@ -14,14 +14,15 @@ const (
 // Printable returns text read from a repository with every character a terminal would interpret replaced.
 func Printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		if isTerminalControl(r) {
+		if IsTerminalControl(r) {
 			return utf8.RuneError
 		}
 		return r
 	}, s)
 }
 
-func isTerminalControl(r rune) bool {
+// IsTerminalControl reports whether a terminal would act on r, or reorder the text around it, instead of printing it.
+func IsTerminalControl(r rune) bool {
 	switch {
 	case r == '\t':
 		return false
