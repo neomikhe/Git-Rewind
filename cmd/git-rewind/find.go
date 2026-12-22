@@ -21,18 +21,17 @@ const (
 )
 
 func runFind(args []string, dir string, stdout io.Writer, p *i18n.Printer) error {
-	fs := flag.NewFlagSet("find", flag.ContinueOnError)
-	fs.SetOutput(stdout)
-	messagesOnly := fs.Bool("messages", false, "search commit messages only, not file contents (faster on large repositories)")
-	limit := fs.Int("limit", search.DefaultMaxCommits, "how many unreachable commits to inspect")
-	asJSON := fs.Bool("json", false, "print the matches as JSON instead of text")
+	fs := quietFlags("find")
+	messagesOnly := fs.Bool("messages", false, "")
+	limit := fs.Int("limit", search.DefaultMaxCommits, "")
+	asJSON := fs.Bool("json", false, "")
 
-	leading, rest := splitLeadingText(args)
-	if err := fs.Parse(rest); err != nil {
+	words, err := searchWords(fs, args, p)
+	if err != nil {
 		return err
 	}
 
-	query := strings.TrimSpace(strings.Join(append(leading, fs.Args()...), " "))
+	query := strings.TrimSpace(strings.Join(words, " "))
 	if query == "" {
 		return errors.New(p.T(i18n.FindNoQuery))
 	}
@@ -58,13 +57,27 @@ func runFind(args []string, dir string, stdout io.Writer, p *i18n.Printer) error
 	return flush(stdout, describeSearch(p, result))
 }
 
-func splitLeadingText(args []string) (text, rest []string) {
-	for i, a := range args {
-		if strings.HasPrefix(a, "-") {
-			return args[:i], args[i:]
+func searchWords(fs *flag.FlagSet, args []string, p *i18n.Printer) ([]string, error) {
+	var words []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, flagError(p, err)
 		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return words, nil
+		}
+		if followsTerminator(args, rest) {
+			return append(words, rest...), nil
+		}
+		words = append(words, rest[0])
+		args = rest[1:]
 	}
-	return args, nil
+}
+
+func followsTerminator(args, rest []string) bool {
+	i := len(args) - len(rest) - 1
+	return i >= 0 && args[i] == "--"
 }
 
 func describeSearch(p *i18n.Printer, r search.Result) string {

@@ -47,6 +47,7 @@ const (
 	FindUnreachablePlural
 
 	ExplainNoHistory
+	ExplainNoEvents
 	ExplainHeading
 	ExplainFieldHead
 	ExplainFieldWorkingTree
@@ -68,6 +69,9 @@ const (
 
 	RootNoHistory
 	RootUnknownCommand
+	RootUnexpectedArgument
+	RootBadFlag
+	RootHelp
 
 	RecipeUndoCommitTitle
 	RecipeUndoCommitWarning
