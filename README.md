@@ -327,7 +327,7 @@ Four steps:
    asserts the damage is real *and* the lost work still exists.
 2. **Implement `Detect`.** Return `(nil, nil)` when the recipe does not apply. Key it so the
    plan can only ever affect the branch where the mistake happened — most rescues require the
-   mistake to be the most recent reflog event, precisely so a rescue can never reset an
+   mistake to be the last thing that moved `HEAD`, precisely so a rescue can never reset an
    unrelated branch after a checkout.
 3. **Register it in `All()`**, ordered so specific, evidence-based recoveries come before
    generic offers.

@@ -18,10 +18,11 @@ func (RecoverAfterResetHard) Title(p *i18n.Printer) string {
 }
 
 func (RecoverAfterResetHard) Detect(_ context.Context, repo *Repo) (*safety.Plan, error) {
-	if len(repo.Events) == 0 {
+	events := sinceHeadMoved(repo.Events)
+	if len(events) == 0 {
 		return nil, nil
 	}
-	reset := repo.Events[0]
+	reset := events[0]
 	if reset.Kind != timeline.KindReset || len(reset.Orphaned) == 0 {
 		return nil, nil
 	}
