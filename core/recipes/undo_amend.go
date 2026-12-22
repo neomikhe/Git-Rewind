@@ -16,10 +16,11 @@ func (UndoAmend) Name() string { return "undo-amend" }
 func (UndoAmend) Title(p *i18n.Printer) string { return p.T(i18n.RecipeUndoAmendTitle) }
 
 func (UndoAmend) Detect(_ context.Context, repo *Repo) (*safety.Plan, error) {
-	if len(repo.Events) == 0 {
+	events := sinceHeadMoved(repo.Events)
+	if len(events) == 0 {
 		return nil, nil
 	}
-	amend := repo.Events[0]
+	amend := events[0]
 	if amend.Kind != timeline.KindAmend || len(amend.Orphaned) == 0 {
 		return nil, nil
 	}

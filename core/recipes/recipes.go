@@ -117,3 +117,14 @@ func shortHash(h string) string {
 	}
 	return h
 }
+
+func sinceHeadMoved(events []timeline.Event) []timeline.Event {
+	for len(events) > 1 && leavesHeadInPlace(events[0], events[1]) {
+		events = events[1:]
+	}
+	return events
+}
+
+func leavesHeadInPlace(event, before timeline.Event) bool {
+	return event.Kind == timeline.KindReset && event.Entry.Hash == before.Entry.Hash
+}

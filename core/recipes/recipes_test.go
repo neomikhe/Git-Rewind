@@ -159,6 +159,29 @@ func TestASecondResetStillOffersToRecoverWhatItDiscarded(t *testing.T) {
 	}
 }
 
+func TestAStashAfterTheMistakeDoesNotChangeTheRescue(t *testing.T) {
+	for _, c := range []struct {
+		scenario, anchor string
+		recipe           Recipe
+	}{
+		{"reset-hard", "lost", RecoverAfterResetHard{}},
+		{"amend", "original", UndoAmend{}},
+		{"rebase-rewrite", "preRebase", UndoRebase{}},
+	} {
+		t.Run(c.recipe.Name(), func(t *testing.T) {
+			built := buildScenario(t, c.scenario)
+			stashSomething(t, built.Dir)
+			stashSomething(t, built.Dir)
+
+			repo := loadRepo(t, built.Dir)
+			runRecipe(t, repo, c.recipe)
+			if head := revParse(t, repo.Git, "HEAD"); head != built.Anchors[c.anchor] {
+				t.Errorf("HEAD = %s after the rescue, want %s", head, built.Anchors[c.anchor])
+			}
+		})
+	}
+}
+
 func TestAStashMadeBeforeTheResetDoesNotHideTheLostCommit(t *testing.T) {
 	dir, run := newRepo(t)
 	for _, name := range []string{"one", "two", "three"} {

@@ -39,7 +39,7 @@ func (UndoRebase) Name() string { return "undo-rebase" }
 func (UndoRebase) Title(p *i18n.Printer) string { return p.T(i18n.RecipeUndoRebaseTitle) }
 
 func (UndoRebase) Detect(_ context.Context, repo *Repo) (*safety.Plan, error) {
-	preRebase, ok := strandedByCurrentRebase(repo.Events)
+	preRebase, ok := strandedByCurrentRebase(sinceHeadMoved(repo.Events))
 	if !ok {
 		return nil, nil
 	}
