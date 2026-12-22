@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -27,31 +26,24 @@ type diagnosis struct {
 }
 
 func runExplain(args []string, dir string, stdout io.Writer, p *i18n.Printer) error {
-	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
-	fs.SetOutput(stdout)
-	asJSON := fs.Bool("json", false, "print the diagnosis as JSON instead of text")
-	if err := fs.Parse(args); err != nil {
+	fs := quietFlags("explain")
+	asJSON := fs.Bool("json", false, "")
+	if err := parseFlags(fs, args, p); err != nil {
 		return err
 	}
 
 	ctx := context.Background()
 	git := gitexec.New(dir)
 
-	events, err := timeline.Load(ctx, git, allEvents)
+	head, events, err := timeline.LoadWithHead(ctx, git, allEvents)
 	if err != nil {
 		return err
 	}
-	if len(events) == 0 {
-		if *asJSON {
-			return writeJSON(stdout, jsonExplain{Schema: jsonSchema, Command: "explain"})
-		}
+	if head.Hash == "" && !*asJSON {
 		return flush(stdout, p.T(i18n.ExplainNoHistory))
 	}
 
-	d := diagnosis{events: events, now: time.Now()}
-	if d.head, err = git.HeadState(ctx); err != nil {
-		return err
-	}
+	d := diagnosis{head: head, events: events, now: time.Now()}
 	if d.status, err = safety.WorkingTreeStatus(ctx, git); err != nil {
 		return err
 	}
@@ -71,16 +63,7 @@ func runExplain(args []string, dir string, stdout io.Writer, p *i18n.Printer) er
 	d.unhealthy = d.orphans > 0 || d.head.Detached
 
 	if *asJSON {
-		last := toJSONEvent(d.events[0], p)
-		return writeJSON(stdout, jsonExplain{
-			Schema:      jsonSchema,
-			Command:     "explain",
-			Head:        toJSONHead(d.head),
-			WorkingTree: toJSONWorkingTree(d.status),
-			LastEvent:   &last,
-			Unreachable: d.orphans,
-			Rescue:      toJSONRescue(d.rescue, p),
-		})
+		return writeJSON(stdout, explainResult(p, d))
 	}
 	return flush(stdout, describeState(p, d))
 }
@@ -146,6 +129,9 @@ func changeCount(p *i18n.Printer, n int) string {
 }
 
 func eventSummary(p *i18n.Printer, d diagnosis) string {
+	if len(d.events) == 0 {
+		return p.T(i18n.ExplainNoEvents)
+	}
 	last := d.events[0]
 	return fmt.Sprintf("%s  %s", timeline.AgoPhrase(p, last.Entry.Time, d.now), last.Describe(p))
 }

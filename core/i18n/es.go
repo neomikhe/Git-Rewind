@@ -32,7 +32,7 @@ var spanish = map[Key]string{
 	LastFailedWithBackup: "el rescate falló al ejecutar %q: %v — no se ejecutó nada más, y tu estado anterior queda guardado en la rama %s",
 
 	FindNoOrphans:      "git-rewind: no hay commits inalcanzables en este repositorio, así que no hay nada perdido que buscar.\n",
-	FindNoMatch:        "git-rewind: nada que coincida con %q en %s.\n\nGit caduca los objetos inalcanzables a los 90 días por defecto, así que el trabajo perdido\nhace mucho puede haber desaparecido ya. Por defecto se busca en el contenido además de en\nlos mensajes; --messages lo limita a los mensajes.\n",
+	FindNoMatch:        "git-rewind: nada que coincida con %q en %s.\n\nGit conserva los commits inalcanzables solo un tiempo: por defecto 30 días mientras el\nreflog los recuerda y, si no, solo hasta que cumplen dos semanas. El trabajo más antiguo\npuede haber desaparecido ya. Por defecto se busca en el contenido además de en los mensajes; --messages lo limita a\nlos mensajes.\n",
 	FindHeading:        "Coincidencias con %q: %s, de %s que ninguna rama ni etiqueta alcanza.\n",
 	FindMessageMatches: "      coincide el mensaje del commit\n",
 	FindKeepWith:       "      consérvalo con: git branch %s %s\n",
@@ -44,6 +44,7 @@ var spanish = map[Key]string{
 	FindUnreachablePlural:   "%d commits inalcanzables",
 
 	ExplainNoHistory:        "git-rewind: el repositorio aún no tiene historial, así que no hay nada que explicar.\n",
+	ExplainNoEvents:         "nada en el reflog",
 	ExplainHeading:          "Estado del repositorio\n\n",
 	ExplainFieldHead:        "HEAD",
 	ExplainFieldWorkingTree: "Área de trabajo",
@@ -63,8 +64,25 @@ var spanish = map[Key]string{
 	ExplainChangeSingular:   "%d cambio sin commitear",
 	ExplainChangePlural:     "%d cambios sin commitear",
 
-	RootNoHistory:      "git-rewind: el repositorio aún no tiene historial que mostrar.\n",
-	RootUnknownCommand: "comando desconocido %q (prueba \"git rewind\", o sus subcomandos \"last\", \"find\", \"explain\" y \"version\")",
+	RootNoHistory:          "git-rewind: el repositorio aún no tiene historial que mostrar.\n",
+	RootUnknownCommand:     "comando desconocido %q (\"git rewind -h\" los enumera)",
+	RootUnexpectedArgument: "argumento inesperado %q (\"git rewind -h\" enumera los comandos y las opciones)",
+	RootBadFlag:            "opción no válida: %v (\"git rewind -h\" enumera las opciones)",
+	RootHelp: "git-rewind lee el reflog, te dice qué pasó y te ofrece el rescate como vista previa.\n" +
+		"Antes de cambiar nada crea una rama de copia de seguridad.\n\n" +
+		"Uso:\n" +
+		"  git rewind                 recorre la línea de tiempo, abre un rescate y apruébalo\n" +
+		"  git rewind last            muestra el rescate del último error; no cambia nada\n" +
+		"  git rewind last --yes      aplica ese rescate\n" +
+		"  git rewind find \"<texto>\"  busca en los commits inalcanzables, por mensaje y contenido\n" +
+		"  git rewind explain         dice en qué estado está el repositorio\n" +
+		"  git rewind version         muestra la versión, el commit y la plataforma\n\n" +
+		"Opciones:\n" +
+		"  --yes         last: aplica el rescate en lugar de mostrarlo\n" +
+		"  --force       last: lo aplica aunque se descarten cambios sin commitear\n" +
+		"  --messages    find: busca solo en los mensajes de commit\n" +
+		"  --limit N     find: cuántos commits inalcanzables revisar (por defecto %d)\n" +
+		"  --json        last, find, explain: salida JSON para scripts\n",
 
 	RecipeUndoCommitTitle:       "Deshacer el último commit (conservando los cambios)",
 	RecipeUndoCommitWarning:     "Tus cambios quedan preparados para volver a commitear. Si además quieres descartarlos, usa \"Deshacer el último commit (descartando los cambios)\".",

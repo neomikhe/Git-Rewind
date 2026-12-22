@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/neomikhe/git-rewind/core/i18n"
 )
 
 func decode[T any](t *testing.T, args []string, dir string) T {
@@ -175,27 +177,38 @@ func TestJSONFlagIsAcceptedBeforeOrAfterTheQuery(t *testing.T) {
 	}
 }
 
-func TestSplitLeadingText(t *testing.T) {
+func TestSearchWordsKeepsFlagsOutOfTheQuery(t *testing.T) {
 	cases := []struct {
-		name string
-		args []string
-		text string
-		rest []string
+		name  string
+		args  []string
+		want  string
+		flags bool
 	}{
-		{"text then flags", []string{"foo", "--json"}, "foo", []string{"--json"}},
-		{"flags then text", []string{"--json", "foo"}, "", []string{"--json", "foo"}},
-		{"text with a flag value after", []string{"foo", "--limit", "50"}, "foo", []string{"--limit", "50"}},
-		{"only text", []string{"foo", "bar"}, "foo bar", nil},
-		{"terminator", []string{"--", "--literal"}, "", []string{"--", "--literal"}},
+		{"text then flags", []string{"foo", "--json", "--limit", "50"}, "foo", true},
+		{"flags then text", []string{"--json", "--limit", "50", "foo"}, "foo", true},
+		{"flags on both sides", []string{"--json", "foo", "--limit", "50"}, "foo", true},
+		{"flags between words", []string{"foo", "--json", "bar", "--limit=50", "baz"}, "foo bar baz", true},
+		{"only text", []string{"foo", "bar"}, "foo bar", false},
+		{"terminator", []string{"--", "--json"}, "--json", false},
+		{"terminator after text", []string{"foo", "--", "--json", "--limit"}, "foo --json --limit", false},
+		{"searching for the terminator", []string{"--", "--"}, "--", false},
+		{"nothing", nil, "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			text, rest := splitLeadingText(c.args)
-			if strings.Join(text, " ") != c.text {
-				t.Errorf("text = %v, want %q", text, c.text)
+			fs := quietFlags("find")
+			asJSON := fs.Bool("json", false, "")
+			limit := fs.Int("limit", 0, "")
+
+			words, err := searchWords(fs, c.args, i18n.New(i18n.EN))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if strings.Join(rest, " ") != strings.Join(c.rest, " ") {
-				t.Errorf("rest = %v, want %v", rest, c.rest)
+			if got := strings.Join(words, " "); got != c.want {
+				t.Errorf("words = %q, want %q", got, c.want)
+			}
+			if got := *asJSON && *limit == 50; got != c.flags {
+				t.Errorf("flags read = %v (json=%v limit=%d), want %v", got, *asJSON, *limit, c.flags)
 			}
 		})
 	}

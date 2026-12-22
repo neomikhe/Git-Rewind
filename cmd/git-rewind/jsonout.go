@@ -161,6 +161,33 @@ func toJSONCommands(plan safety.Plan) []jsonCommand {
 	return commands
 }
 
+func explainResult(p *i18n.Printer, d diagnosis) jsonExplain {
+	result := jsonExplain{
+		Schema:      jsonSchema,
+		Command:     "explain",
+		Head:        toJSONHead(d.head),
+		WorkingTree: toJSONWorkingTree(d.status),
+		Unreachable: d.orphans,
+		Rescue:      toJSONRescue(d.rescue, p),
+	}
+	if len(d.events) > 0 {
+		last := toJSONEvent(d.events[0], p)
+		result.LastEvent = &last
+	}
+	return result
+}
+
+func nothingToUndo(status safety.Status, dryRun bool) jsonLast {
+	return jsonLast{
+		Schema:           jsonSchema,
+		Command:          "last",
+		DryRun:           dryRun,
+		WorkingTreeClean: status.Clean,
+		Commands:         []jsonCommand{},
+		Warnings:         []string{},
+	}
+}
+
 func lastResult(p *i18n.Printer, recipe recipes.Recipe, plan *safety.Plan, status safety.Status, dryRun bool, backup string) jsonLast {
 	warnings := plan.Warnings
 	if warnings == nil {

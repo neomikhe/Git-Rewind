@@ -20,6 +20,7 @@ import (
 	"github.com/neomikhe/git-rewind/core/i18n"
 	"github.com/neomikhe/git-rewind/core/recipes"
 	"github.com/neomikhe/git-rewind/core/safety"
+	"github.com/neomikhe/git-rewind/core/search"
 	"github.com/neomikhe/git-rewind/core/timeline"
 	"github.com/neomikhe/git-rewind/tui"
 )
@@ -46,22 +47,34 @@ func main() {
 
 func run(args []string, dir string, stdout io.Writer) error {
 	p := newPrinter()
-
-	if len(args) > 0 {
-		switch args[0] {
-		case "last":
-			return runLast(args[1:], dir, stdout, p)
-		case "find":
-			return runFind(args[1:], dir, stdout, p)
-		case "explain":
-			return runExplain(args[1:], dir, stdout, p)
-		case "version", "--version", "-v":
-			return flush(stdout, versionLine())
-		default:
-			return fmt.Errorf(p.T(i18n.RootUnknownCommand), args[0])
-		}
+	err := dispatch(args, dir, stdout, p)
+	if errors.Is(err, flag.ErrHelp) {
+		return flush(stdout, p.T(i18n.RootHelp, search.DefaultMaxCommits))
 	}
+	return err
+}
 
+func dispatch(args []string, dir string, stdout io.Writer, p *i18n.Printer) error {
+	if len(args) == 0 {
+		return runTimeline(dir, stdout, p)
+	}
+	switch args[0] {
+	case "last":
+		return runLast(args[1:], dir, stdout, p)
+	case "find":
+		return runFind(args[1:], dir, stdout, p)
+	case "explain":
+		return runExplain(args[1:], dir, stdout, p)
+	case "version", "--version", "-v":
+		return runVersion(args[1:], stdout, p)
+	case "help", "--help", "-h":
+		return flag.ErrHelp
+	default:
+		return fmt.Errorf(p.T(i18n.RootUnknownCommand), args[0])
+	}
+}
+
+func runTimeline(dir string, stdout io.Writer, p *i18n.Printer) error {
 	git := gitexec.New(dir)
 	head, events, err := timeline.LoadWithHead(context.Background(), git, tui.PageSize)
 	if err != nil {
@@ -73,6 +86,36 @@ func run(args []string, dir string, stdout io.Writer) error {
 	return tui.Run(tui.Session{Git: git, Head: head, Events: events, Limit: tui.PageSize, Printer: p})
 }
 
+func runVersion(args []string, stdout io.Writer, p *i18n.Printer) error {
+	if err := parseFlags(quietFlags("version"), args, p); err != nil {
+		return err
+	}
+	return flush(stdout, versionLine())
+}
+
+func quietFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs
+}
+
+func parseFlags(fs *flag.FlagSet, args []string, p *i18n.Printer) error {
+	if err := fs.Parse(args); err != nil {
+		return flagError(p, err)
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf(p.T(i18n.RootUnexpectedArgument), fs.Arg(0))
+	}
+	return nil
+}
+
+func flagError(p *i18n.Printer, err error) error {
+	if errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return fmt.Errorf(p.T(i18n.RootBadFlag), err)
+}
+
 func newPrinter() *i18n.Printer {
 	cfg, err := config.Load()
 	if err != nil {
@@ -82,12 +125,11 @@ func newPrinter() *i18n.Printer {
 }
 
 func runLast(args []string, dir string, stdout io.Writer, p *i18n.Printer) error {
-	fs := flag.NewFlagSet("last", flag.ContinueOnError)
-	fs.SetOutput(stdout)
-	apply := fs.Bool("yes", false, "apply the rescue; without this it is a dry run that only prints the commands")
-	force := fs.Bool("force", false, "apply even when a reset would discard uncommitted changes")
-	asJSON := fs.Bool("json", false, "print the result as JSON instead of text")
-	if err := fs.Parse(args); err != nil {
+	fs := quietFlags("last")
+	apply := fs.Bool("yes", false, "")
+	force := fs.Bool("force", false, "")
+	asJSON := fs.Bool("json", false, "")
+	if err := parseFlags(fs, args, p); err != nil {
 		return err
 	}
 
@@ -103,16 +145,16 @@ func runLast(args []string, dir string, stdout io.Writer, p *i18n.Printer) error
 	if err != nil {
 		return err
 	}
-	if plan == nil {
-		if *asJSON {
-			return writeJSON(stdout, jsonLast{Schema: jsonSchema, Command: "last", DryRun: !*apply})
-		}
+	if plan == nil && !*asJSON {
 		return flush(stdout, p.T(i18n.LastNothingToUndo))
 	}
 
 	status, err := safety.WorkingTreeStatus(ctx, git)
 	if err != nil {
 		return err
+	}
+	if plan == nil {
+		return writeJSON(stdout, nothingToUndo(status, !*apply))
 	}
 	dirtyRisk := plan.DiscardsChanges && !status.Clean
 

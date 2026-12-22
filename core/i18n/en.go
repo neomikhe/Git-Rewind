@@ -32,7 +32,7 @@ var english = map[Key]string{
 	LastFailedWithBackup: "the rescue failed while running %q: %v — nothing else was run, and your previous state is saved on branch %s",
 
 	FindNoOrphans:      "git-rewind: no unreachable commits in this repository, so there is nothing lost to search.\n",
-	FindNoMatch:        "git-rewind: nothing matching %q in the %s searched.\n\nGit expires unreachable objects after 90 days by default, so work lost long ago may\nalready be gone. Searching file contents as well as messages is the default; --messages\nrestricts it to messages.\n",
+	FindNoMatch:        "git-rewind: nothing matching %q in the %s searched.\n\nGit keeps unreachable commits only for a while: by default 30 days while the reflog\nstill lists them, and otherwise only until they are two weeks old. Older work may already\nbe gone. Searching file contents as well as messages is the default; --messages restricts it to\nmessages.\n",
 	FindHeading:        "Matches for %q: %s, out of %s no branch or tag reaches.\n",
 	FindMessageMatches: "      the commit message matches\n",
 	FindKeepWith:       "      keep it with: git branch %s %s\n",
@@ -44,6 +44,7 @@ var english = map[Key]string{
 	FindUnreachablePlural:   "%d unreachable commits",
 
 	ExplainNoHistory:        "git-rewind: no repository history yet, so there is nothing to explain.\n",
+	ExplainNoEvents:         "nothing in the reflog",
 	ExplainHeading:          "Repository state\n\n",
 	ExplainFieldHead:        "HEAD",
 	ExplainFieldWorkingTree: "Working tree",
@@ -63,8 +64,25 @@ var english = map[Key]string{
 	ExplainChangeSingular:   "%d uncommitted change",
 	ExplainChangePlural:     "%d uncommitted changes",
 
-	RootNoHistory:      "git-rewind: no repository history to show yet.\n",
-	RootUnknownCommand: "unknown command %q (try \"git rewind\", or its \"last\", \"find\", \"explain\" and \"version\" subcommands)",
+	RootNoHistory:          "git-rewind: no repository history to show yet.\n",
+	RootUnknownCommand:     "unknown command %q (\"git rewind -h\" lists them)",
+	RootUnexpectedArgument: "unexpected argument %q (\"git rewind -h\" lists the commands and flags)",
+	RootBadFlag:            "%v (\"git rewind -h\" lists the flags)",
+	RootHelp: "git-rewind reads the reflog, says what happened and offers the rescue as a preview.\n" +
+		"A backup branch is created before anything is changed.\n\n" +
+		"Usage:\n" +
+		"  git rewind                browse the timeline, open a rescue, approve it\n" +
+		"  git rewind last           show the rescue for the most recent mistake; changes nothing\n" +
+		"  git rewind last --yes     apply that rescue\n" +
+		"  git rewind find \"<text>\"  search unreachable commits by message and file contents\n" +
+		"  git rewind explain        say what state the repository is in\n" +
+		"  git rewind version        print the version, commit and platform\n\n" +
+		"Flags:\n" +
+		"  --yes         last: apply the rescue instead of previewing it\n" +
+		"  --force       last: apply it even if uncommitted changes would be discarded\n" +
+		"  --messages    find: search commit messages only\n" +
+		"  --limit N     find: how many unreachable commits to search (default %d)\n" +
+		"  --json        last, find, explain: print JSON for scripts\n",
 
 	RecipeUndoCommitTitle:       "Undo the last commit (keep the changes)",
 	RecipeUndoCommitWarning:     "Your changes are kept staged so you can recommit them. To discard the changes too, use \"Undo the last commit (discard the changes)\".",
