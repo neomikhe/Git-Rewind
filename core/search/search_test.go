@@ -2,8 +2,11 @@ package search
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/neomikhe/git-rewind/core/gitexec"
 	"github.com/neomikhe/git-rewind/internal/scenario"
@@ -118,5 +121,43 @@ func TestMaxCommitsTruncates(t *testing.T) {
 	}
 	if got.Inspected != got.Orphans {
 		t.Errorf("a non-positive MaxCommits must fall back to the default, not to zero: %+v", got)
+	}
+}
+
+func TestALowLimitKeepsTheNewestCommits(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	dir := t.TempDir()
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	git := func(hour int, args ...string) {
+		t.Helper()
+		when := base.Add(time.Duration(hour) * time.Hour).Format(time.RFC3339)
+		cmd := exec.Command("git", append([]string{"-c", "user.name=Rewind Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"}, args...)...) //nolint:gosec // G204: fixed "git" command with test-controlled arguments.
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull, "GIT_AUTHOR_DATE="+when, "GIT_COMMITTER_DATE="+when)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git(0, "init", "-q", "-b", "main")
+	git(0, "commit", "-q", "--allow-empty", "-m", "base")
+	const attempts = 6
+	for i := 1; i <= attempts; i++ {
+		git(i, "commit", "-q", "--allow-empty", "-m", fmt.Sprintf("attempt %d", i))
+		git(i, "reset", "-q", "--hard", "HEAD~1")
+	}
+
+	got, err := Find(context.Background(), gitexec.New(dir), "attempt", Options{MaxCommits: 2, MessagesOnly: true})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if got.Orphans != attempts || !got.Truncated() || len(got.Matches) != 2 {
+		t.Fatalf("result = %+v, want 2 matches out of %d commits", got, attempts)
+	}
+	for i, want := range []string{"attempt 6", "attempt 5"} {
+		if subject := got.Matches[i].Commit.Subject; subject != want {
+			t.Errorf("match %d = %q, want %q", i, subject, want)
+		}
 	}
 }

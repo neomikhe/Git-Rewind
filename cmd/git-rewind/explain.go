@@ -47,13 +47,14 @@ func runExplain(args []string, dir string, stdout io.Writer, p *i18n.Printer) er
 	if d.status, err = safety.WorkingTreeStatus(ctx, git); err != nil {
 		return err
 	}
-	orphans, err := git.Orphans(ctx)
+	repo := &recipes.Repo{Git: git, Events: events, Printer: p}
+	lost, err := git.LostCommits(ctx)
 	if err != nil {
 		return err
 	}
-	d.orphans = len(orphans)
+	d.orphans = len(lost)
 
-	rescue, plan, err := chooseRescue(ctx, &recipes.Repo{Git: git, Events: events, Printer: p})
+	rescue, plan, err := chooseRescue(ctx, repo)
 	if err != nil {
 		return err
 	}

@@ -13,12 +13,15 @@ func Load(ctx context.Context, git *gitexec.Runner, limit int) ([]Event, error) 
 		return nil, err
 	}
 	events := FromReflog(entries)
+	if len(events) == 0 {
+		return events, nil
+	}
 
-	orphans, err := git.Orphans(ctx)
+	lost, err := git.LostCommits(ctx)
 	if err != nil {
 		return nil, err
 	}
-	AttachOrphans(events, orphans)
+	AttachOrphans(events, lost)
 	return events, nil
 }
 
@@ -33,8 +36,8 @@ func LoadWithHead(ctx context.Context, git *gitexec.Runner, limit int) (gitexec.
 		if len(events) == 0 {
 			branch, err := git.CurrentBranch(ctx)
 			return gitexec.Head{Branch: branch}, nil, err
-
 		}
+
 		return gitexec.Head{}, nil, headErr
 	}
 	return head, events, nil

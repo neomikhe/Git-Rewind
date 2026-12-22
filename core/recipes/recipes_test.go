@@ -143,7 +143,40 @@ func TestRecoverAfterResetHardRestoresLostCommit(t *testing.T) {
 	}
 }
 
+func TestASecondResetStillOffersToRecoverWhatItDiscarded(t *testing.T) {
+	dir, run := newRepo(t)
+	for _, name := range []string{"one", "two", "three", "four"} {
+		commitNamedFile(t, dir, run, name+".txt", name)
+	}
+	run("reset", "-q", "--hard", "HEAD~1")
+	beforeSecond := run("rev-parse", "HEAD")
+	run("reset", "-q", "--hard", "HEAD~1")
+
+	repo := loadRepo(t, dir)
+	runRecipe(t, repo, RecoverAfterResetHard{})
+	if got := revParse(t, repo.Git, "HEAD"); got != beforeSecond {
+		t.Errorf("HEAD = %s after the rescue, want %s, where the second reset started", got, beforeSecond)
+	}
+}
+
+func TestRestoreDroppedStashIgnoresStashesStillOnTheList(t *testing.T) {
+	dir, _, run := twoCommitRepoWithRunner(t)
+	for _, content := range []string{"three\n", "four\n"} {
+		writeFile(t, dir, content)
+		run("stash")
+	}
+
+	plan, err := RestoreDroppedStash{}.Detect(context.Background(), loadRepo(t, dir))
+	if err != nil {
+		t.Fatalf("Detect: %v", err)
+	}
+	if plan != nil {
+		t.Errorf("offered %v although both stashes are still on the list", plan.Commands)
+	}
+}
+
 func TestRestoreDeletedBranchRecreatesRef(t *testing.T) {
+
 	built := buildScenario(t, "deleted-branch")
 	repo := loadRepo(t, built.Dir)
 

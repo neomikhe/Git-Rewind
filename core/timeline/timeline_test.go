@@ -3,6 +3,7 @@ package timeline
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"testing"
 
 	"github.com/neomikhe/git-rewind/core/gitexec"
@@ -149,7 +150,7 @@ func TestAttachOrphans(t *testing.T) {
 		{Index: 2, Operation: "commit (initial)", Hash: "base"},
 	})
 
-	AttachOrphans(events, map[string]struct{}{"lostcommit": {}})
+	AttachOrphans(events, []gitexec.LostCommit{{Hash: "lostcommit", Parents: []string{"base"}}})
 
 	if got := events[0].Orphaned; len(got) != 1 || got[0] != "lostcommit" {
 		t.Errorf("reset event Orphaned = %v, want [lostcommit]", got)
@@ -168,9 +169,30 @@ func TestAttachOrphansIgnoresUnorphanedPrevious(t *testing.T) {
 		{Index: 1, Operation: "commit", Hash: "stillreachable"},
 	})
 
-	AttachOrphans(events, map[string]struct{}{"somethingelse": {}})
+	AttachOrphans(events, []gitexec.LostCommit{{Hash: "somethingelse"}})
 	if events[0].Orphaned != nil {
 		t.Errorf("Orphaned = %v, want nil when previous value is not orphaned", events[0].Orphaned)
+	}
+}
+
+func TestAttachOrphansGivesEachEventTheCommitsItLeftBehind(t *testing.T) {
+	events := FromReflog([]gitexec.ReflogEntry{
+		{Index: 0, Operation: "reset", Hash: "one"},
+		{Index: 1, Operation: "reset", Hash: "three"},
+		{Index: 2, Operation: "commit (amend)", Hash: "four-amended"},
+		{Index: 3, Operation: "commit", Hash: "four"},
+	})
+	AttachOrphans(events, []gitexec.LostCommit{
+		{Hash: "four-amended", Parents: []string{"three"}},
+		{Hash: "four", Parents: []string{"three"}},
+		{Hash: "three", Parents: []string{"two"}},
+		{Hash: "two", Parents: []string{"one"}},
+	})
+
+	for i, want := range [][]string{{"three", "two"}, {"four-amended"}, {"four"}, nil} {
+		if got := events[i].Orphaned; !slices.Equal(got, want) {
+			t.Errorf("event %d left behind %v, want %v", i, got, want)
+		}
 	}
 }
 
@@ -179,7 +201,7 @@ func TestFromReflogOnRealResetHard(t *testing.T) {
 		t.Skip("git not found in PATH")
 	}
 
-	built := buildScenario(t, "reset-hard")
+	built := buildResetHard(t)
 
 	runner := gitexec.New(built.Dir)
 	entries, err := runner.Reflog(context.Background(), 0)
@@ -198,11 +220,11 @@ func TestFromReflogOnRealResetHard(t *testing.T) {
 		t.Errorf("most recent event Risk = %v, want %v", events[0].Risk, RiskRed)
 	}
 
-	orphans, err := runner.Orphans(context.Background())
+	commits, err := runner.LostCommits(context.Background())
 	if err != nil {
-		t.Fatalf("Orphans: %v", err)
+		t.Fatalf("LostCommits: %v", err)
 	}
-	AttachOrphans(events, orphans)
+	AttachOrphans(events, commits)
 
 	lost := built.Anchors["lost"]
 	if got := events[0].Orphaned; len(got) != 1 || got[0] != lost {
@@ -214,7 +236,7 @@ func TestLoadWithHeadReturnsTheHeadTheEventsWereReadAgainst(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not found in PATH")
 	}
-	git := gitexec.New(buildScenario(t, "reset-hard").Dir)
+	git := gitexec.New(buildResetHard(t).Dir)
 
 	head, events, err := LoadWithHead(context.Background(), git, 0)
 	if err != nil {
@@ -226,6 +248,7 @@ func TestLoadWithHeadReturnsTheHeadTheEventsWereReadAgainst(t *testing.T) {
 }
 
 func TestLoadWithHeadOnAnEmptyRepository(t *testing.T) {
+
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not found in PATH")
 	}
@@ -241,19 +264,19 @@ func TestLoadWithHeadOnAnEmptyRepository(t *testing.T) {
 
 }
 
-func buildScenario(t *testing.T, name string) scenario.Built {
+func buildResetHard(t *testing.T) scenario.Built {
 	t.Helper()
 	for _, s := range scenario.All() {
-		if s.Name != name {
+		if s.Name != "reset-hard" {
 			continue
 		}
 		built, err := s.Build(t.TempDir())
 		if err != nil {
-			t.Fatalf("build %s: %v", name, err)
+			t.Fatalf("build reset-hard: %v", err)
 		}
 		return built
 	}
-	t.Fatalf("scenario %q not found in registry", name)
+	t.Fatal("reset-hard scenario not found in registry")
 	return scenario.Built{}
 }
 
@@ -261,7 +284,7 @@ func TestLoadWithHeadKeepsTheHeadWhenTheReflogIsEmpty(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not found in PATH")
 	}
-	git := gitexec.New(buildScenario(t, "reset-hard").Dir)
+	git := gitexec.New(buildResetHard(t).Dir)
 	if _, err := git.Mutate(context.Background(), "reflog", "expire", "--expire=now", "--all"); err != nil {
 		t.Fatal(err)
 	}

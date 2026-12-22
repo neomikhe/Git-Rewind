@@ -121,6 +121,7 @@ var english = map[Key]string{
 	TuiFieldWhat:          "What",
 	TuiFieldReflog:        "Reflog",
 	TuiRecoverableHeading: "  Commits left unreachable but still recoverable",
+	TuiRecoverableMore:    "    and %d more\n",
 	TuiRescuesTitle:       "Available rescues (%d)",
 	TuiNoRescues:          "  No rescue applies to the current repository state.\n",
 	TuiDirtyNotice:        "  ! You have uncommitted changes. A backup branch does not preserve them.",

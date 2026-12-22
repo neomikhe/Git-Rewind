@@ -98,8 +98,12 @@ func FromReflog(entries []gitexec.ReflogEntry) []Event {
 	return events
 }
 
-// AttachOrphans records, on each history-rewriting event, the recoverable tip it made unreachable.
-func AttachOrphans(events []Event, orphans map[string]struct{}) {
+// AttachOrphans records, on each history-rewriting event, the lost commits it left behind, newest first.
+func AttachOrphans(events []Event, lost []gitexec.LostCommit) {
+	parents := make(map[string][]string, len(lost))
+	for _, commit := range lost {
+		parents[commit.Hash] = commit.Parents
+	}
 	for i := range events {
 		if !canOrphan(events[i].Kind) {
 			continue
@@ -108,10 +112,32 @@ func AttachOrphans(events []Event, orphans map[string]struct{}) {
 		if !ok || prev == events[i].Entry.Hash {
 			continue
 		}
-		if _, isOrphan := orphans[prev]; isOrphan {
-			events[i].Orphaned = append(events[i].Orphaned, prev)
-		}
+		events[i].Orphaned = leftBehind(prev, events[i].Entry.Hash, parents)
 	}
+}
+
+func leftBehind(from, kept string, parents map[string][]string) []string {
+	if _, isLost := parents[from]; !isLost {
+		return nil
+	}
+	seen := make(map[string]bool)
+	lostHistory(kept, parents, seen)
+	return lostHistory(from, parents, seen)
+}
+
+func lostHistory(from string, parents map[string][]string, seen map[string]bool) []string {
+	var found []string
+	for pending := []string{from}; len(pending) > 0; pending = pending[1:] {
+		hash := pending[0]
+		older, isLost := parents[hash]
+		if !isLost || seen[hash] {
+			continue
+		}
+		seen[hash] = true
+		found = append(found, hash)
+		pending = append(pending, older...)
+	}
+	return found
 }
 
 func canOrphan(kind Kind) bool {

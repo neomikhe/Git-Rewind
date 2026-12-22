@@ -48,17 +48,13 @@ func Find(ctx context.Context, git *gitexec.Runner, query string, opts Options) 
 		return result, nil
 	}
 
-	tips, err := git.Orphans(ctx)
+	lost, err := git.LostCommits(ctx)
 	if err != nil {
 		return result, err
 	}
-	candidates, err := lostChains(ctx, git, tips)
-	if err != nil {
-		return result, err
-	}
-	result.Orphans = len(candidates)
+	result.Orphans = len(lost)
 
-	commits, err := describeOrphans(ctx, git, candidates, opts.MaxCommits)
+	commits, err := describeNewest(ctx, git, lost, opts.MaxCommits)
 	if err != nil {
 		return result, err
 	}
@@ -99,37 +95,13 @@ func withDefaults(opts Options) Options {
 	return opts
 }
 
-func lostChains(ctx context.Context, git *gitexec.Runner, tips map[string]struct{}) ([]string, error) {
-	ordered := make([]string, 0, len(tips))
-	for tip := range tips {
-		ordered = append(ordered, tip)
-	}
-	sort.Strings(ordered)
-
-	seen := make(map[string]struct{}, len(tips))
-	var candidates []string
-	for _, tip := range ordered {
-		chain, err := git.Unreachable(ctx, tip)
-		if err != nil {
-			return nil, err
-		}
-		for _, hash := range chain {
-			if _, duplicate := seen[hash]; duplicate {
-				continue
-			}
-			seen[hash] = struct{}{}
-			candidates = append(candidates, hash)
-		}
-	}
-	return candidates, nil
-}
-
-func describeOrphans(ctx context.Context, git *gitexec.Runner, candidates []string, limit int) ([]gitexec.Commit, error) {
-	if len(candidates) > limit {
-		candidates = candidates[:limit]
+func describeNewest(ctx context.Context, git *gitexec.Runner, lost []gitexec.LostCommit, limit int) ([]gitexec.Commit, error) {
+	hashes := make([]string, min(limit, len(lost)))
+	for i := range hashes {
+		hashes[i] = lost[i].Hash
 	}
 
-	commits, err := git.CommitMetas(ctx, candidates)
+	commits, err := git.CommitMetas(ctx, hashes)
 	if err != nil {
 		return nil, err
 	}

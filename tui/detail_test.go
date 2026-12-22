@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -23,5 +24,18 @@ func TestDetailViewCarriesNoRepositoryControlSequences(t *testing.T) {
 		if strings.Contains(out, injected) {
 			t.Errorf("detail view carries %q from the repository:\n%q", injected, out)
 		}
+	}
+}
+
+func TestDetailListsTheLostCommitsUpToALimit(t *testing.T) {
+	session := sampleSession()
+	session.Events[0].Orphaned = nil
+	for i := range maxListedCommits + 3 {
+		session.Events[0].Orphaned = append(session.Events[0].Orphaned, fmt.Sprintf("%040x", i+1))
+	}
+	view := newModel(session).detailView()
+
+	if !strings.Contains(view, "and 3 more") {
+		t.Errorf("the detail screen does not say how many commits it leaves out:\n%s", view)
 	}
 }
