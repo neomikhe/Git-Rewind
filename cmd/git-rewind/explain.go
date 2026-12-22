@@ -48,7 +48,7 @@ func runExplain(args []string, dir string, stdout io.Writer, p *i18n.Printer) er
 		return err
 	}
 	repo := &recipes.Repo{Git: git, Events: events, Printer: p}
-	lost, err := git.LostCommits(ctx)
+	lost, err := repo.LostCommits(ctx)
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,22 @@ type Repo struct {
 	Git     *gitexec.Runner
 	Events  []timeline.Event
 	Printer *i18n.Printer
+
+	lost     []gitexec.LostCommit
+	lostRead bool
+}
+
+// LostCommits returns the commits no branch, tag or stash reaches, scanning the repository only once.
+func (r *Repo) LostCommits(ctx context.Context) ([]gitexec.LostCommit, error) {
+	if r.lostRead {
+		return r.lost, nil
+	}
+	lost, err := r.Git.LostCommits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.lost, r.lostRead = lost, true
+	return lost, nil
 }
 
 // Say returns the repository's printer, or an English one when none was supplied.

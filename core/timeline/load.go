@@ -17,7 +17,7 @@ func Load(ctx context.Context, git *gitexec.Runner, limit int) ([]Event, error) 
 		return events, nil
 	}
 
-	lost, err := git.LostCommits(ctx)
+	lost, err := git.LostInReflogs(ctx)
 	if err != nil {
 		return nil, err
 	}

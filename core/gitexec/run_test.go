@@ -30,7 +30,26 @@ func TestMutateIsNotBoundByTheReadTimeout(t *testing.T) {
 	}
 }
 
+func TestACommandCutShortByItsTimeoutSaysSo(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found in PATH")
+	}
+	dir := t.TempDir()
+	initRepo(t, dir)
+	r := New(dir)
+	r.timeout = 100 * time.Millisecond
+
+	_, err := r.Run(context.Background(), "-c", "alias.nap=!sleep 1", "nap")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want a deadline error", err)
+	}
+	if isNoMatch(err) {
+		t.Error("a killed search would be reported as a search without results")
+	}
+}
+
 func TestMutateDoesNotStartOnACancelledContext(t *testing.T) {
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := New(t.TempDir()).Mutate(ctx, "status"); !errors.Is(err, context.Canceled) {

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	defaultTimeout    = 10 * time.Second
+	defaultTimeout    = 5 * time.Minute
 	maxArgsInError    = 6
 	minPrivatePathLen = 3
 	repoLabel         = "<repo>"
@@ -43,7 +43,7 @@ func New(dir string) *Runner {
 	return &Runner{dir: dir, timeout: defaultTimeout}
 }
 
-// Run executes a git command that only reads, bounded by a short timeout, and returns its standard output.
+// Run executes a git command that only reads, bounded by a timeout, and returns its standard output.
 func (r *Runner) Run(ctx context.Context, args ...string) (string, error) {
 	out, err := r.run(ctx, args...)
 	return string(out), err
@@ -74,6 +74,9 @@ func (r *Runner) invoke(ctx context.Context, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
 		return nil, fmt.Errorf("git %s: %w: %s", r.redact(describeArgs(args)), err, r.redact(printableLines(stderr.String())))
 	}
 	return stdout.Bytes(), nil
