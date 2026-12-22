@@ -52,6 +52,8 @@ jobs:
     name: goreleaser
     needs: verify
     runs-on: ubuntu-latest
+    # Holds SCOOP_BUCKET_TOKEN; protect it with required reviewers and a v* tag rule.
+    environment: release
     permissions:
       contents: write
       id-token: write
@@ -83,9 +85,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Release exactly the tag that was pushed, even when other tags share its commit.
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          # Empty until the secret exists, which keeps Scoop publishing off.
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
 
       # Signed by GitHub's OIDC identity, so a download can be traced to this workflow and commit.
-      # Runs even if a step after the GitHub release failed.
+      # Runs even if a step after the GitHub release failed, such as an expired Scoop token.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: ${{ !cancelled() && hashFiles('dist/checksums.txt') != '' }}
         with:

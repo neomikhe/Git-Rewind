@@ -82,10 +82,10 @@ release:
     gh attestation verify ARCHIVE --repo neomikhe/Git-Rewind --signer-workflow neomikhe/Git-Rewind/.github/workflows/release.yml --source-ref refs/tags/{{ .Tag }}
     ```
 
-# Homebrew and Scoop publishing is written and ready but not switched on: it pushes to
-# repositories that must exist first (neomikhe/homebrew-tap, neomikhe/scoop-bucket) using a
-# personal access token the release workflow does not have. With skip_upload the formula and
-# manifest are still generated into dist/ so they can be reviewed.
+# Scoop is pushed to neomikhe/scoop-bucket only when the release environment provides
+# SCOOP_BUCKET_TOKEN, and never for a pre-release. The Homebrew cask is generated into dist/ for
+# review but not published until the macOS binary is notarized.
+
 homebrew_casks:
   - name: git-rewind
     ids:
@@ -97,7 +97,7 @@ homebrew_casks:
       name: homebrew-tap
     directory: Casks
     homepage: https://github.com/neomikhe/git-rewind
-    description: Undo any Git mistake, with automatic backups
+    description: Undo Git mistakes, with automatic backups
     skip_upload: true
     dependencies:
       - formula: git
@@ -116,9 +116,11 @@ scoops:
     repository:
       owner: neomikhe
       name: scoop-bucket
+      # GoReleaser accepts nothing but a single .Env reference here; it is read only when publishing.
+      token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
     homepage: https://github.com/neomikhe/git-rewind
-    description: Undo any Git mistake, with automatic backups
+    description: Undo Git mistakes, with automatic backups
     license: MIT
-    skip_upload: true
+    skip_upload: '{{ if envOrDefault "SCOOP_BUCKET_TOKEN" "" }}auto{{ else }}true{{ end }}'
     depends:
       - git
