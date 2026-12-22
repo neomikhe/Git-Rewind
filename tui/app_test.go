@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/neomikhe/git-rewind/core/gitexec"
 	"github.com/neomikhe/git-rewind/core/recipes"
@@ -18,14 +18,20 @@ import (
 	"github.com/neomikhe/git-rewind/internal/scenario"
 )
 
-func key(s string) tea.KeyMsg {
+func key(s string) tea.KeyPressMsg {
 	switch s {
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "ctrl+c":
+		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	default:
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+		return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 	}
 }
 
@@ -70,7 +76,7 @@ func TestEnterOpensEventDetail(t *testing.T) {
 		t.Fatalf("screen = %v, want detail", m.screen)
 	}
 
-	out := m.View()
+	out := m.render()
 	for _, want := range []string{
 		"Event HEAD@{0}",
 		"reset",
@@ -101,7 +107,7 @@ func TestRescuesScreenListsApplicableRescues(t *testing.T) {
 		t.Fatalf("screen = %v, want rescues", m.screen)
 	}
 
-	out := m.View()
+	out := m.render()
 	for _, want := range []string{
 		"Available rescues (2)",
 		"Recover commits discarded by reset --hard",
@@ -116,8 +122,8 @@ func TestRescuesScreenListsApplicableRescues(t *testing.T) {
 
 func TestRescuesScreenWhenNothingApplies(t *testing.T) {
 	m := atRescues(t, nil, false)
-	if !strings.Contains(m.View(), "No rescue applies") {
-		t.Errorf("rescues view should say nothing applies\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "No rescue applies") {
+		t.Errorf("rescues view should say nothing applies\n---\n%s", m.render())
 	}
 	if _, cmd := m.Update(key("enter")); cmd != nil {
 		t.Error("enter with no rescues should not start anything")
@@ -131,7 +137,7 @@ func TestConfirmShowsExactCommandsAndExplanations(t *testing.T) {
 		t.Fatalf("screen = %v, want confirm", m.screen)
 	}
 
-	out := m.View()
+	out := m.render()
 	for _, want := range []string{
 		"Rescue: Recover commits discarded by reset --hard",
 		"git reset --hard " + orphanHash,
@@ -163,11 +169,11 @@ func TestConfirmRequiresForceWhenTreeIsDirty(t *testing.T) {
 	m := atRescues(t, []rescue{discardingRescue()}, true)
 	m = update(m, key("enter"))
 
-	if !strings.Contains(m.View(), "f: apply, discarding changes") {
-		t.Errorf("confirm view should require force on a dirty tree\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "f: apply, discarding changes") {
+		t.Errorf("confirm view should require force on a dirty tree\n---\n%s", m.render())
 	}
-	if strings.Contains(m.View(), "y: apply") {
-		t.Errorf("confirm view must not offer y on a dirty tree\n---\n%s", m.View())
+	if strings.Contains(m.render(), "y: apply") {
+		t.Errorf("confirm view must not offer y on a dirty tree\n---\n%s", m.render())
 	}
 
 	refused, cmd := m.Update(key("y"))
@@ -207,7 +213,7 @@ func TestResultShowsBackupBranchAndCommands(t *testing.T) {
 	if m.screen != screenResult {
 		t.Fatalf("screen = %v, want result", m.screen)
 	}
-	out := m.View()
+	out := m.render()
 	for _, want := range []string{"Done", "backup/rewind-20260817-120000", "git reset --soft HEAD~1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("result view is missing %q\n---\n%s", want, out)
@@ -222,8 +228,8 @@ func TestDetectFailureKeepsUserOnDetail(t *testing.T) {
 	if m.screen != screenDetail {
 		t.Fatalf("screen = %v after a failed detection, want detail", m.screen)
 	}
-	if !strings.Contains(m.View(), "git exploded") {
-		t.Errorf("the error should be visible\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "git exploded") {
+		t.Errorf("the error should be visible\n---\n%s", m.render())
 	}
 }
 
@@ -244,7 +250,7 @@ func TestQuitKeysWorkOnEveryScreen(t *testing.T) {
 		update(atRescues(t, []rescue{safeRescue()}, false), key("enter")),
 	}
 	for _, m := range screens {
-		for _, k := range []tea.KeyMsg{key("q"), {Type: tea.KeyCtrlC}} {
+		for _, k := range []tea.KeyPressMsg{key("q"), key("ctrl+c")} {
 			_, cmd := m.Update(k)
 			if cmd == nil {
 				t.Fatalf("screen %v: key %q produced no command, want quit", m.screen, k.String())
@@ -271,7 +277,7 @@ func TestHelpOpensClosesAndIsContextual(t *testing.T) {
 	if !m.help {
 		t.Fatal("? did not open the help")
 	}
-	out := m.View()
+	out := m.render()
 	for _, want := range []string{"Keys", "timeline", "open the event detail", "backup/rewind-"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("timeline help is missing %q\n---\n%s", want, out)
@@ -288,26 +294,26 @@ func TestHelpOpensClosesAndIsContextual(t *testing.T) {
 
 func TestHelpShowsTheKeysOfTheCurrentScreen(t *testing.T) {
 	detail := update(update(newModel(sampleSession()), key("enter")), key("?"))
-	if !strings.Contains(detail.View(), "event detail") {
-		t.Errorf("help does not name the current screen\n---\n%s", detail.View())
+	if !strings.Contains(detail.render(), "event detail") {
+		t.Errorf("help does not name the current screen\n---\n%s", detail.render())
 	}
-	if !strings.Contains(detail.View(), "list the rescues that apply") {
-		t.Errorf("detail help is missing its enter binding\n---\n%s", detail.View())
+	if !strings.Contains(detail.render(), "list the rescues that apply") {
+		t.Errorf("detail help is missing its enter binding\n---\n%s", detail.render())
 	}
 
 	confirm := update(update(atRescues(t, []rescue{discardingRescue()}, true), key("enter")), key("?"))
-	if !strings.Contains(confirm.View(), "apply and discard your uncommitted changes") {
-		t.Errorf("confirm help must offer force on a dirty tree\n---\n%s", confirm.View())
+	if !strings.Contains(confirm.render(), "apply and discard your uncommitted changes") {
+		t.Errorf("confirm help must offer force on a dirty tree\n---\n%s", confirm.render())
 	}
-	if strings.Contains(confirm.View(), "apply this rescue") {
-		t.Errorf("confirm help must not offer y on a dirty tree\n---\n%s", confirm.View())
+	if strings.Contains(confirm.render(), "apply this rescue") {
+		t.Errorf("confirm help must not offer y on a dirty tree\n---\n%s", confirm.render())
 	}
 }
 
 func TestHelpSwallowsNavigationButNotQuit(t *testing.T) {
 	m := update(newModel(sampleSession()), key("?"))
 
-	if moved := update(m, tea.KeyMsg{Type: tea.KeyDown}); moved.cursor != 0 {
+	if moved := update(m, key("down")); moved.cursor != 0 {
 		t.Error("the timeline must not scroll behind an open help screen")
 	}
 	if opened := update(m, key("enter")); opened.screen != screenTimeline {
@@ -326,8 +332,8 @@ func TestMoreEventsAreOfferedOnlyWhenThePageIsFull(t *testing.T) {
 		t.Fatal("a full page must offer more events")
 	}
 	for _, want := range []string{"more available", "m: more"} {
-		if !strings.Contains(m.View(), want) {
-			t.Errorf("timeline is missing %q\n---\n%s", want, m.View())
+		if !strings.Contains(m.render(), want) {
+			t.Errorf("timeline is missing %q\n---\n%s", want, m.render())
 		}
 	}
 
@@ -339,7 +345,7 @@ func TestMoreEventsAreOfferedOnlyWhenThePageIsFull(t *testing.T) {
 	if newModel(sampleSession()).hasMore() {
 		t.Error("an unlimited session can never have more to load")
 	}
-	if strings.Contains(newModel(partial).View(), "m: more") {
+	if strings.Contains(newModel(partial).render(), "m: more") {
 		t.Error("the load-more hint must not appear when everything is loaded")
 	}
 }
@@ -462,8 +468,8 @@ func TestATreeThatTurnsDirtyBeforeYesEnablesForce(t *testing.T) {
 	if !m.dirty {
 		t.Fatal("a refusal for a dirty tree must mark the tree dirty")
 	}
-	if !strings.Contains(m.View(), "press f to apply anyway") {
-		t.Errorf("the refusal is not explained\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "press f to apply anyway") {
+		t.Errorf("the refusal is not explained\n---\n%s", m.render())
 	}
 	if _, cmd := m.Update(key("f")); cmd == nil {
 		t.Error("f must become available once the tree is known to be dirty")
@@ -475,8 +481,8 @@ func TestAMovedHeadIsExplained(t *testing.T) {
 	m = update(m, key("enter"))
 	m = update(m, appliedMsg{err: safety.ErrHeadMoved})
 
-	if !strings.Contains(m.View(), "HEAD moved since this history was read") {
-		t.Errorf("a moved HEAD is not explained\n---\n%s", m.View())
+	if !strings.Contains(m.render(), "HEAD moved since this history was read") {
+		t.Errorf("a moved HEAD is not explained\n---\n%s", m.render())
 	}
 }
 
@@ -571,5 +577,16 @@ func assertNoBackupBranch(t *testing.T, git *gitexec.Runner) {
 	}
 	if strings.TrimSpace(branches) != "" {
 		t.Errorf("a refused rescue created a backup branch: %q", branches)
+	}
+}
+
+func TestNoColorAcceptsAnyValue(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	if got := colourOptions(); len(got) != 0 {
+		t.Errorf("an empty NO_COLOR changed %d options, want none", len(got))
+	}
+	t.Setenv("NO_COLOR", "yes")
+	if got := colourOptions(); len(got) != 1 {
+		t.Errorf("NO_COLOR=yes set %d options, want one", len(got))
 	}
 }
