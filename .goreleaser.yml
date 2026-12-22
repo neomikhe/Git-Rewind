@@ -75,13 +75,17 @@ release:
   prerelease: auto
   footer: |
     Install the binary as `git-rewind` anywhere on your PATH and Git will run it as
-    `git rewind`. Verify a download against `checksums.txt`, and its build provenance with
-    `gh attestation verify <archive> --repo neomikhe/Git-Rewind`, before using it.
+    `git rewind`. Before using a download, check it against `checksums.txt` and verify its build
+    provenance:
+
+    ```
+    gh attestation verify ARCHIVE --repo neomikhe/Git-Rewind --signer-workflow neomikhe/Git-Rewind/.github/workflows/release.yml --source-ref refs/tags/{{ .Tag }}
+    ```
 
 # Homebrew and Scoop publishing is written and ready but not switched on: it pushes to
 # repositories that must exist first (neomikhe/homebrew-tap, neomikhe/scoop-bucket) using a
 # personal access token the release workflow does not have. With skip_upload the formula and
-# manifest are still generated into dist/ so they can be reviewed. See DOCUMENTATION.md §7.
+# manifest are still generated into dist/ so they can be reviewed.
 homebrew_casks:
   - name: git-rewind
     ids:
