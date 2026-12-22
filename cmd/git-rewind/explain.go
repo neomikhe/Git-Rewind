@@ -92,7 +92,7 @@ func describeState(p *i18n.Printer, d diagnosis) string {
 	b.WriteString("\n")
 	if d.rescue != nil {
 		b.WriteString(p.T(i18n.ExplainCanUndo, d.rescue.Title(p)))
-		b.WriteString(p.T(i18n.ExplainReviewHint))
+		b.WriteString(p.T(reviewHint(d)))
 	}
 	if d.orphans > 0 {
 		b.WriteString(p.T(i18n.ExplainFindHint))
@@ -103,7 +103,15 @@ func describeState(p *i18n.Printer, d diagnosis) string {
 	return b.String()
 }
 
+func reviewHint(d diagnosis) i18n.Key {
+	if len(d.events) == 0 {
+		return i18n.ExplainLastHint
+	}
+	return i18n.ExplainReviewHint
+}
+
 func stateField(label, value string, width int) string {
+
 	padding := strings.Repeat(" ", width-utf8.RuneCountInString(label))
 	return "  " + label + padding + "  " + value + "\n"
 }
