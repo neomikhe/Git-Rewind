@@ -280,7 +280,6 @@ func TestTheTimelineRefusesToOpenWithoutATerminal(t *testing.T) {
 }
 
 func TestExplainAndLastAgreeWhenTheReflogIsEmpty(t *testing.T) {
-
 	dir := healthyRepo(t)
 	git := hermeticGit(t, dir)
 	writeFile(t, dir, "f.txt", "second\n")
@@ -293,6 +292,17 @@ func TestExplainAndLastAgreeWhenTheReflogIsEmpty(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "nothing in the reflog") {
 		t.Errorf("explain does not describe the repository:\n%s", buf.String())
+	}
+	if strings.Contains(buf.String(), "interactively") {
+		t.Errorf("explain recommends a timeline that has nothing to show:\n%s", buf.String())
+	}
+
+	var timeline bytes.Buffer
+	if err := run(nil, dir, &timeline); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(timeline.String(), "the reflog is empty") {
+		t.Errorf("the timeline does not say why it is empty: %q", timeline.String())
 	}
 
 	explained := decode[jsonExplain](t, []string{"explain", "--json"}, dir)

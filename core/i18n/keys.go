@@ -62,12 +62,14 @@ const (
 	ExplainUnreachableMany
 	ExplainCanUndo
 	ExplainReviewHint
+	ExplainLastHint
 	ExplainFindHint
 	ExplainNothingWrong
 	ExplainChangeSingular
 	ExplainChangePlural
 
 	RootNoHistory
+	RootEmptyReflog
 	RootNeedsTerminal
 	RootUnknownCommand
 	RootUnexpectedArgument

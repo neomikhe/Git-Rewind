@@ -83,8 +83,13 @@ func runTimeline(dir string, stdout io.Writer, p *i18n.Printer) error {
 		return err
 	}
 	if len(events) == 0 {
-		return flush(stdout, p.T(i18n.RootNoHistory))
+		notice := i18n.RootNoHistory
+		if head.Hash != "" {
+			notice = i18n.RootEmptyReflog
+		}
+		return flush(stdout, p.T(notice))
 	}
+
 	if !isTerminal(stdout) {
 		return errors.New(p.T(i18n.RootNeedsTerminal))
 	}
