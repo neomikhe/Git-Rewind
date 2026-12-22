@@ -121,6 +121,7 @@ var spanish = map[Key]string{
 	TuiFieldWhat:          "Qué",
 	TuiFieldReflog:        "Reflog",
 	TuiRecoverableHeading: "  Commits que quedaron sin rama pero todavía se pueden recuperar",
+	TuiRecoverableMore:    "    y %d más\n",
 	TuiRescuesTitle:       "Rescates disponibles (%d)",
 	TuiNoRescues:          "  Ningún rescate encaja con el estado actual del repositorio.\n",
 	TuiDirtyNotice:        "  ! Tienes cambios sin commitear. La rama de copia de seguridad no los conserva.",

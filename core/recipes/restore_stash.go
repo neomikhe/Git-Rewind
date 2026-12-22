@@ -27,11 +27,11 @@ func (RestoreDroppedStash) Name() string { return "restore-dropped-stash" }
 func (RestoreDroppedStash) Title(p *i18n.Printer) string { return p.T(i18n.RecipeRestoreStashTitle) }
 
 func (RestoreDroppedStash) Detect(ctx context.Context, repo *Repo) (*safety.Plan, error) {
-	orphans, err := repo.Git.Orphans(ctx)
+	lost, err := repo.Git.LostCommits(ctx)
 	if err != nil {
 		return nil, err
 	}
-	stash, found, err := newestStash(ctx, repo.Git, orphans)
+	stash, found, err := newestStash(ctx, repo.Git, lost)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -47,8 +47,8 @@ func (RestoreDroppedStash) Detect(ctx context.Context, repo *Repo) (*safety.Plan
 	}, nil
 }
 
-func newestStash(ctx context.Context, git *gitexec.Runner, orphans map[string]struct{}) (gitexec.Commit, bool, error) {
-	candidates, err := stashCandidates(ctx, git, orphans)
+func newestStash(ctx context.Context, git *gitexec.Runner, lost []gitexec.LostCommit) (gitexec.Commit, bool, error) {
+	candidates, err := stashCandidates(ctx, git, lost)
 	if err != nil {
 		return gitexec.Commit{}, false, err
 	}
@@ -65,11 +65,15 @@ func newestStash(ctx context.Context, git *gitexec.Runner, orphans map[string]st
 }
 
 func looksLikeStash(commit gitexec.Commit) bool {
-	if len(commit.Parents) < stashMinParents || len(commit.Parents) > stashMaxParents {
+	if !hasStashParentCount(commit.Parents) {
 		return false
 	}
 	return strings.HasPrefix(commit.Subject, stashPrefixWIP) ||
 		strings.HasPrefix(commit.Subject, stashPrefixPlain)
+}
+
+func hasStashParentCount(parents []string) bool {
+	return len(parents) >= stashMinParents && len(parents) <= stashMaxParents
 }
 
 func hasStashParents(ctx context.Context, git *gitexec.Runner, stash gitexec.Commit) (bool, error) {
@@ -94,12 +98,13 @@ func hasStashParents(ctx context.Context, git *gitexec.Runner, stash gitexec.Com
 	return ok && strings.HasPrefix(untracked.Subject, stashUntrackedPrefix) && len(untracked.Parents) == 0, nil
 }
 
-func stashCandidates(ctx context.Context, git *gitexec.Runner, orphans map[string]struct{}) ([]gitexec.Commit, error) {
-	hashes := make([]string, 0, len(orphans))
-	for hash := range orphans {
-		hashes = append(hashes, hash)
+func stashCandidates(ctx context.Context, git *gitexec.Runner, lost []gitexec.LostCommit) ([]gitexec.Commit, error) {
+	var hashes []string
+	for _, commit := range lost {
+		if hasStashParentCount(commit.Parents) {
+			hashes = append(hashes, commit.Hash)
+		}
 	}
-	sort.Strings(hashes)
 
 	commits, err := git.CommitMetas(ctx, hashes)
 	if err != nil {

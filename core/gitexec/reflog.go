@@ -56,16 +56,19 @@ func (r *Runner) Reflog(ctx context.Context, limit int) ([]ReflogEntry, error) {
 
 // ReflogHashes returns every commit HEAD's reflog records, however far back, as a set.
 func (r *Runner) ReflogHashes(ctx context.Context) (map[string]bool, error) {
-	hashes := make(map[string]bool)
 	born, err := r.hasCommits(ctx)
 	if err != nil || !born {
-		return hashes, err
+		return map[string]bool{}, err
 	}
+	return r.recordedHashes(ctx, "HEAD")
+}
 
-	out, err := r.run(ctx, "reflog", "show", "--no-show-signature", "--format=%H", "HEAD")
+func (r *Runner) recordedHashes(ctx context.Context, ref string) (map[string]bool, error) {
+	out, err := r.run(ctx, "reflog", "show", "--no-show-signature", "--format=%H", ref, "--")
 	if err != nil {
 		return nil, err
 	}
+	hashes := make(map[string]bool)
 	for _, line := range strings.Split(string(out), "\n") {
 		hash := strings.TrimSpace(line)
 		if hash == "" {

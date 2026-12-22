@@ -110,6 +110,7 @@ const (
 	TuiFieldWhat
 	TuiFieldReflog
 	TuiRecoverableHeading
+	TuiRecoverableMore
 	TuiRescuesTitle
 	TuiNoRescues
 	TuiDirtyNotice

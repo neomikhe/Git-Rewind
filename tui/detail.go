@@ -10,6 +10,8 @@ import (
 	"github.com/neomikhe/git-rewind/core/timeline"
 )
 
+const maxListedCommits = 10
+
 func (m model) detailView() string {
 	e := m.session.Events[m.cursor]
 	p := m.session.Printer
@@ -33,8 +35,12 @@ func (m model) detailView() string {
 
 	if len(e.Orphaned) > 0 {
 		b.WriteString("\n" + labelStyle.Render(m.say(i18n.TuiRecoverableHeading)) + "\n")
-		for _, hash := range e.Orphaned {
+		shown := e.Orphaned[:min(maxListedCommits, len(e.Orphaned))]
+		for _, hash := range shown {
 			b.WriteString("    " + shortHash(hash) + "\n")
+		}
+		if hidden := len(e.Orphaned) - len(shown); hidden > 0 {
+			b.WriteString(m.say(i18n.TuiRecoverableMore, hidden))
 		}
 	}
 
