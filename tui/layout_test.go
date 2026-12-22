@@ -173,3 +173,20 @@ func TestTheTimelineUsesTheAlternateScreen(t *testing.T) {
 		t.Error("the TUI must leave the user's scrollback untouched")
 	}
 }
+
+func TestLoneDashesAreNeverPushedOutOfTheWindow(t *testing.T) {
+	const command = "git stash store -m 'On feature/invoice-parser: wip - parse the totals - before the refactor of the tax module - do not merge - ask Ana first' " + orphanHash
+	for width := 20; width <= 160; width++ {
+		m := model{width: width}
+		joined := ""
+		for _, line := range m.wrap("  " + warnStyle.Render(command)) {
+			if displayWidth(line) > width {
+				t.Errorf("width %d: a line takes %d columns: %q", width, displayWidth(line), ansi.Strip(line))
+			}
+			joined += ansi.Strip(line)
+		}
+		if unspaced(joined) != unspaced(command) {
+			t.Errorf("width %d: the wrapped command is %q", width, joined)
+		}
+	}
+}
