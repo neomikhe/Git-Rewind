@@ -17,6 +17,7 @@ const (
 	stashPrefixPlain     = "On "
 	stashIndexPrefix     = "index on "
 	stashUntrackedPrefix = "untracked files on "
+	maxMessageInWarning  = 100
 )
 
 // RestoreDroppedStash puts a dropped stash back on the stash list.
@@ -43,8 +44,16 @@ func (RestoreDroppedStash) Detect(ctx context.Context, repo *Repo) (*safety.Plan
 			Args:    []string{"stash", "store", "-m", message, stash.Hash},
 			Explain: p.T(i18n.RecipeRestoreStashStep),
 		}},
-		Warnings: []string{p.T(i18n.RecipeRestoreStashWarning, message)},
+		Warnings: []string{p.T(i18n.RecipeRestoreStashWarning, abridged(message))},
 	}, nil
+}
+
+func abridged(message string) string {
+	runes := []rune(message)
+	if len(runes) <= maxMessageInWarning {
+		return message
+	}
+	return string(runes[:maxMessageInWarning]) + "…"
 }
 
 func newestStash(ctx context.Context, git *gitexec.Runner, lost []gitexec.LostCommit) (gitexec.Commit, bool, error) {

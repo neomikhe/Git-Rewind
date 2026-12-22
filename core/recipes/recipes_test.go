@@ -198,6 +198,25 @@ func TestAStashMadeBeforeTheResetDoesNotHideTheLostCommit(t *testing.T) {
 	}
 }
 
+func TestRestoreDroppedStashAbridgesALongMessageOnlyInTheWarning(t *testing.T) {
+	dir, _, run := twoCommitRepoWithRunner(t)
+	message := strings.Repeat("ñandú ", 200)
+	writeFile(t, dir, "three\n")
+	run("stash", "push", "-q", "-m", message)
+	run("stash", "drop", "-q")
+
+	plan, err := RestoreDroppedStash{}.Detect(context.Background(), loadRepo(t, dir))
+	if err != nil || plan == nil {
+		t.Fatalf("Detect = %v, %v; want a plan", plan, err)
+	}
+	if got := strings.Join(plan.Commands[0].Args, " "); !strings.Contains(got, strings.TrimSpace(message)) {
+		t.Errorf("the command abridges the message: %q", got)
+	}
+	if got := plan.Warnings[0]; strings.Count(got, "ñandú") > maxMessageInWarning/5 || !strings.Contains(got, "…") {
+		t.Errorf("the warning repeats the whole message: %q", got)
+	}
+}
+
 func TestRestoreDroppedStashIgnoresStashesStillOnTheList(t *testing.T) {
 	dir, _, run := twoCommitRepoWithRunner(t)
 	for _, content := range []string{"three\n", "four\n"} {
