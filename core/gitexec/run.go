@@ -54,20 +54,20 @@ func (r *Runner) Mutate(ctx context.Context, args ...string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	out, err := r.invoke(context.WithoutCancel(ctx), args...)
+	out, err := r.invoke(context.WithoutCancel(ctx), nil, args...)
 	return string(out), err
 }
 
 func (r *Runner) run(ctx context.Context, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	return r.invoke(ctx, args...)
+	return r.invoke(ctx, nil, args...)
 }
 
-func (r *Runner) invoke(ctx context.Context, args ...string) ([]byte, error) {
+func (r *Runner) invoke(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // G204: fixed "git" command, non-shell args controlled by this package.
 	cmd.Dir = r.dir
-	cmd.Env = append(os.Environ(), noTerminalPrompt)
+	cmd.Env = append(append(os.Environ(), noTerminalPrompt), env...)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
