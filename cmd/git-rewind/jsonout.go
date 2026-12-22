@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"time"
 
@@ -97,9 +99,27 @@ type jsonLast struct {
 }
 
 func writeJSON(w io.Writer, v any) error {
-	encoder := json.NewEncoder(w)
+	var doc bytes.Buffer
+	encoder := json.NewEncoder(&doc)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(v)
+	if err := encoder.Encode(v); err != nil {
+		return fmt.Errorf("encoding JSON: %w", err)
+	}
+	_, err := w.Write(escapeTerminalControls(doc.Bytes()))
+	return err
+}
+
+func escapeTerminalControls(doc []byte) []byte {
+	var out bytes.Buffer
+	out.Grow(len(doc))
+	for _, r := range string(doc) {
+		if r >= ' ' && gitexec.IsTerminalControl(r) {
+			fmt.Fprintf(&out, `\u%04x`, r)
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.Bytes()
 }
 
 func toJSONHead(h gitexec.Head) jsonHead {
