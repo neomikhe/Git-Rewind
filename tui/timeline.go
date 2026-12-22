@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	chromeHeight  = 4
 	shortHashLen  = 7
 	minVisibleRow = 1
 	riskCellWidth = 8
@@ -59,14 +58,18 @@ func (m model) renderRow(i int) string {
 		head = selectedStyle.Render(head)
 		tail = selectedStyle.Render(tail)
 	}
-	return marker + head + riskCell(e.Risk) + " " + tail
+	return m.clipRow(marker + head + riskCell(e.Risk) + " " + tail)
+}
 
+func (m model) chromeHeight() int {
+	return len(m.wrap(m.timelineTitle()+"\n")) + len(m.wrap(m.footer()))
 }
 
 func (m model) window() (start, end int) {
+
 	visible := len(m.session.Events)
 	if m.height > 0 {
-		visible = m.height - chromeHeight
+		visible = m.height - m.chromeHeight()
 		if visible < minVisibleRow {
 			visible = minVisibleRow
 		}

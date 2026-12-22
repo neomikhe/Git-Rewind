@@ -67,7 +67,7 @@ func TestTimelineNavigationClamps(t *testing.T) {
 
 func TestTimelineWindowKeepsCursorVisible(t *testing.T) {
 	m := newModel(sampleSession())
-	m.height = chromeHeight + 1
+	m.height = m.chromeHeight() + 1
 	m.cursor = 2
 
 	start, end := m.window()
